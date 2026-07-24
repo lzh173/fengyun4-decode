@@ -5,6 +5,11 @@
 #include <algorithm>
 #include "common/utils.h"
 
+// Cross-platform strncasecmp: Windows uses _strnicmp, POSIX uses strncasecmp
+#ifdef _WIN32
+    #define strncasecmp _strnicmp
+#endif
+
 namespace fy4
 {
 namespace lrit
@@ -347,7 +352,7 @@ bool normalize_key(const char *str, uint8_t out[8])
         str++;
 
     // Check hex: prefix
-    if (_strnicmp(str, "hex:", 4) == 0)
+    if (strncasecmp(str, "hex:", 4) == 0)
     {
         str += 4;
         char hex[33] = {};
@@ -372,7 +377,7 @@ bool normalize_key(const char *str, uint8_t out[8])
     }
 
     // Check ascii: prefix
-    if (_strnicmp(str, "ascii:", 6) == 0)
+    if (strncasecmp(str, "ascii:", 6) == 0)
     {
         str += 6;
         while (*str && isspace((unsigned char)*str))
