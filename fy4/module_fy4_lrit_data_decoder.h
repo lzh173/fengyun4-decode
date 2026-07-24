@@ -1,0 +1,82 @@
+#pragma once
+
+#include "core/module.h"
+#include "data/lrit_data.h"
+#include "common/lrit/lrit_file.h"
+#include "dat_decryptor.h"
+#include <vector>
+
+namespace fy4
+{
+    namespace lrit
+    {
+        class FY4LRITDataDecoderModule : public ProcessingModule
+        {
+        protected:
+            std::atomic<uint64_t> filesize;
+            std::atomic<uint64_t> progress;
+
+            std::string directory;
+
+            enum CustomFileParams
+            {
+                IS_ENCRYPTED,
+                KEY_INDEX,
+                JPG_COMPRESSED,
+            };
+
+            struct wip_images
+            {
+                lrit_image_status imageStatus = RECEIVING;
+                int img_width = 0, img_height = 0;
+
+                // UI Stuff
+                bool hasToUpdate = false;
+                unsigned int textureID = 0;
+                uint32_t *textureBuffer = nullptr;
+            };
+
+            std::map<int, SegmentedLRITImageDecoder> segmentedDecoders;
+            std::map<int, std::unique_ptr<wip_images>> all_wip_images;
+
+            // Decryption key map: key_index -> 8-byte DES key
+            std::map<int, std::array<uint8_t, 8>> decryption_keys;
+
+            // Info about decrypted files for UI display
+            struct DecryptedFileInfo
+            {
+                std::string sat_name;        // FY4B
+                std::string instrument;      // AGRI
+                std::string region;          // REGC
+                std::string level;           // L1 / L2
+                std::string channel;         // C002
+                std::string timestamp;       // 20260723074500
+                std::string resolution;      // 1000M
+                std::string container_type;  // JPEG / HDF5 / etc
+                std::string filename;        // original filename
+            };
+            std::vector<DecryptedFileInfo> saved_files_info;
+
+            void processLRITFile(::lrit::LRITFile &file);
+            void processDATFile();
+            void loadDecryptionKeys();
+
+            // Helper from module_fy4_lrit_data_decoder_proc.cpp
+            static std::string getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel);
+
+        public:
+            FY4LRITDataDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters);
+            ~FY4LRITDataDecoderModule();
+            void process();
+            void drawUI(bool window);
+            std::vector<ModuleDataType> getInputTypes();
+            std::vector<ModuleDataType> getOutputTypes();
+
+        public:
+            static std::string getID();
+            virtual std::string getIDM() { return getID(); };
+            static std::vector<std::string> getParameters();
+            static std::shared_ptr<ProcessingModule> getInstance(std::string input_file, std::string output_file_hint, nlohmann::json parameters);
+        };
+    } // namespace lrit
+} // namespace fy4

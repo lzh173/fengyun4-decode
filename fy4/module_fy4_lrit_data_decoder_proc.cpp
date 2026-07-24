@@ -1,0 +1,435 @@
+#include "module_fy4_lrit_data_decoder.h"
+#include "logger.h"
+#include "lrit_header.h"
+#include <fstream>
+#include <algorithm>
+#include "common/image/jpeg_utils.h"
+#include "imgui/imgui_image.h"
+#include "common/image/j2k_utils.h"
+#include <filesystem>
+#include "common/image/io.h"
+
+namespace fy4
+{
+    namespace lrit
+    {
+        std::string FY4LRITDataDecoderModule::getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel)
+        {
+            std::string utc_filename = sat_name + "_" + std::to_string(channel) + "_" +
+                                       std::to_string(timeReadable->tm_year + 1900) +
+                                       (timeReadable->tm_mon + 1 > 9 ? std::to_string(timeReadable->tm_mon + 1) : "0" + std::to_string(timeReadable->tm_mon + 1)) +
+                                       (timeReadable->tm_mday > 9 ? std::to_string(timeReadable->tm_mday) : "0" + std::to_string(timeReadable->tm_mday)) + "T" +
+                                       (timeReadable->tm_hour > 9 ? std::to_string(timeReadable->tm_hour) : "0" + std::to_string(timeReadable->tm_hour)) +
+                                       (timeReadable->tm_min > 9 ? std::to_string(timeReadable->tm_min) : "0" + std::to_string(timeReadable->tm_min)) +
+                                       (timeReadable->tm_sec > 9 ? std::to_string(timeReadable->tm_sec) : "0" + std::to_string(timeReadable->tm_sec)) + "Z";
+            return utc_filename;
+        }
+
+        void FY4LRITDataDecoderModule::processLRITFile(::lrit::LRITFile &file)
+        {
+            std::string current_filename = file.filename;
+
+            ::lrit::PrimaryHeader primary_header = file.getHeader<::lrit::PrimaryHeader>();
+
+            if (file.custom_flags[IS_ENCRYPTED])
+            {
+                int key_index = file.custom_flags.count(KEY_INDEX) ? file.custom_flags[KEY_INDEX] : -1;
+
+                bool decrypted_ok = false;
+                if (key_index >= 0)
+                {
+                    auto it = decryption_keys.find(key_index);
+                    if (it != decryption_keys.end())
+                    {
+                        logger->info("Decrypting LRIT file %s with key #%d...",
+                                     file.filename.c_str(), key_index);
+
+                        size_t header_len = primary_header.total_header_length;
+                        if (header_len < file.lrit_data.size())
+                        {
+                            size_t payload_len = file.lrit_data.size() - header_len;
+                            uint8_t *payload = file.lrit_data.data() + header_len;
+
+                            DATHeader dat_hdr;
+                            bool has_dat = parse_dat_header(payload, payload_len, dat_hdr);
+
+                            if (has_dat && dat_hdr.is_encrypted() && dat_hdr.total_header < payload_len)
+                            {
+                                size_t container_enc_offset = header_len + dat_hdr.total_header;
+                                size_t container_enc_len = file.lrit_data.size() - container_enc_offset;
+
+                                logger->info("DAT: total_header=%u, key=%d, data_bits=%llu, filename='%s'",
+                                             dat_hdr.total_header, dat_hdr.key_number,
+                                             (unsigned long long)dat_hdr.data_bits,
+                                             dat_hdr.filename.c_str());
+
+                                size_t dec_len = 0;
+                                uint8_t *dec = des_ecb_decrypt(
+                                    file.lrit_data.data() + container_enc_offset,
+                                    container_enc_len, it->second.data(), &dec_len);
+
+                                if (dec)
+                                {
+                                    trim_to_bits(dec, &dec_len, dat_hdr.data_bits);
+
+                                    file.lrit_data.erase(file.lrit_data.begin() + header_len,
+                                                         file.lrit_data.end());
+                                    file.lrit_data.insert(file.lrit_data.end(), dec, dec + dec_len);
+                                    delete[] dec;
+
+                                    if (!dat_hdr.filename.empty())
+                                        file.filename = dat_hdr.filename;
+
+                                    file.custom_flags[IS_ENCRYPTED] = false;
+                                    decrypted_ok = true;
+
+                                    logger->info("Decryption OK, %zu bytes", dec_len);
+                                }
+                                else
+                                {
+                                    logger->error("DES decryption failed for %s", file.filename.c_str());
+                                }
+                            }
+                            else
+                            {
+                                logger->debug("DAT header parse failed, trying raw ECB decrypt");
+
+                                size_t dec_len = 0;
+                                uint8_t *dec = des_ecb_decrypt(payload, payload_len,
+                                                               it->second.data(), &dec_len);
+                                if (dec)
+                                {
+                                    file.lrit_data.erase(file.lrit_data.begin() + header_len,
+                                                         file.lrit_data.end());
+                                    file.lrit_data.insert(file.lrit_data.end(), dec, dec + dec_len);
+                                    delete[] dec;
+
+                                    file.custom_flags[IS_ENCRYPTED] = false;
+                                    decrypted_ok = true;
+
+                                    logger->info("Raw ECB decryption OK, %zu bytes", dec_len);
+                                }
+                                else
+                                {
+                                    logger->error("DES decryption failed for %s", file.filename.c_str());
+                                }
+                            }
+
+                            if (decrypted_ok)
+                            {
+                                size_t payload_offset = header_len;
+                                size_t payload_len = file.lrit_data.size() - header_len;
+
+                                size_t sig_off = 0;
+                                const ContainerSignature *sig = detect_container(
+                                    file.lrit_data.data() + payload_offset,
+                                    payload_len, &sig_off);
+
+                                if (sig)
+                                {
+                                    if (sig->is_image)
+                                    {
+                                        logger->info("Decrypted payload is %s at offset %zu",
+                                                     sig->name, sig_off);
+
+                                        if (sig_off > 0)
+                                        {
+                                            file.lrit_data.erase(file.lrit_data.begin() + header_len,
+                                                                 file.lrit_data.begin() + header_len + sig_off);
+                                        }
+
+                                        // FY-4B only transmits JPEG payloads (no LRIT image structure)
+                                        // Save raw JPEG bytes and prepare UI display data
+                                        uint8_t *jpeg_data = &file.lrit_data[header_len];
+                                        size_t jpeg_len = file.lrit_data.size() - header_len;
+
+                                        if (!std::filesystem::exists(directory + "/IMAGES"))
+                                            std::filesystem::create_directory(directory + "/IMAGES");
+
+                                        std::string image_id = make_output_stem(file.filename);
+                                        std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
+
+                                        std::ofstream outfile(out_path, std::ios::binary);
+                                        outfile.write((char *)jpeg_data, jpeg_len);
+                                        outfile.close();
+                                        logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+
+                                        // Record file info for UI display (from underscore-delimited filename)
+                                        DecryptedFileInfo info;
+                                        info.container_type = "JPEG";
+                                        info.filename = file.filename;
+                                        {
+                                            auto parts = splitString(file.filename, '_');
+                                            if (parts.size() >= 12)
+                                            {
+                                                // [0] satellite ID, strip trailing dash: "FY4B-" -> "FY4B"
+                                                info.sat_name = parts[0];
+                                                if (!info.sat_name.empty() && info.sat_name.back() == '-')
+                                                    info.sat_name.pop_back();
+                                                // [1] instrument: "-AGRI--" -> "AGRI"
+                                                info.instrument = parts[1];
+                                                info.instrument.erase(std::remove(info.instrument.begin(), info.instrument.end(), '-'), info.instrument.end());
+                                                // [3] region: "REGC"
+                                                info.region = parts[3];
+                                                // [5] level: "L1-" -> "L1"
+                                                info.level = parts[5];
+                                                if (!info.level.empty() && info.level.back() == '-')
+                                                    info.level.pop_back();
+                                                // [7] channel: "C002"
+                                                info.channel = parts[7];
+                                                // [9] start timestamp
+                                                info.timestamp = parts[9];
+                                                if (info.timestamp.size() >= 14)
+                                                    info.timestamp = info.timestamp.substr(0, 14);
+                                                // [11] resolution: "1000M"
+                                                info.resolution = parts[11];
+                                            }
+                                            else
+                                            {
+                                                info.sat_name = make_output_stem(file.filename);
+                                            }
+                                        }
+                                        saved_files_info.push_back(info);
+
+                                        return;
+                                    }
+                                    else
+                                    {
+                                        std::string lrit_dir = directory + "/LRIT";
+                                        if (!std::filesystem::exists(lrit_dir))
+                                            std::filesystem::create_directory(lrit_dir);
+
+                                        std::string out_name = file.filename;
+                                        size_t dot = out_name.rfind('.');
+                                        if (dot != std::string::npos)
+                                            out_name = out_name.substr(0, dot);
+                                        out_name += sig->extension;
+
+                                        std::string out_path = lrit_dir + "/" + out_name;
+                                        std::ofstream outfile(out_path, std::ios::binary);
+                                        outfile.write((char *)(file.lrit_data.data() + payload_offset + sig_off),
+                                                      payload_len - sig_off);
+                                        outfile.close();
+
+                                        logger->info("Container saved: %s (%s)", out_path.c_str(), sig->name);
+                                        return;
+                                    }
+                                }
+                                else
+                                {
+                                    logger->warn("No known container signature in decrypted LRIT payload");
+                                }
+                            }
+                        }
+                        else
+                        {
+                            logger->warn("Empty payload in encrypted LRIT file %s",
+                                         file.filename.c_str());
+                        }
+                    }
+                    else
+                    {
+                        logger->debug("Key #%d not available for %s",
+                                      key_index, file.filename.c_str());
+                    }
+                }
+
+                if (!decrypted_ok)
+                {
+                    if (!std::filesystem::exists(directory + "/LRIT_ENCRYPTED"))
+                        std::filesystem::create_directory(directory + "/LRIT_ENCRYPTED");
+
+                    logger->info("Writing encrypted file " + directory + "/LRIT_ENCRYPTED/" + file.filename + "...");
+
+                    std::ofstream fileo(directory + "/LRIT_ENCRYPTED/" + file.filename, std::ios::binary);
+                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
+                    fileo.close();
+                }
+            }
+
+            if (!file.custom_flags[IS_ENCRYPTED])
+            {
+                if (primary_header.file_type_code == 0 && file.hasHeader<ImageInformationRecord>())
+                {
+                    std::vector<std::string> header_parts = splitString(current_filename, '_');
+
+                    ImageInformationRecord image_structure_record = file.getHeader<ImageInformationRecord>();
+
+                    if (file.custom_flags.count(JPG_COMPRESSED) && file.custom_flags[JPG_COMPRESSED])
+                    {
+                        logger->info("Decompressing JPEG...");
+
+                        uint8_t *jpeg_data = &file.lrit_data[primary_header.total_header_length];
+                        size_t jpeg_len = file.lrit_data.size() - primary_header.total_header_length;
+
+                        image::Image img = image::decompress_jpeg(jpeg_data, jpeg_len);
+                        if (img.depth() != 8)
+                            img = img.to8bits();
+
+                        logger->info("JPEG decompressed: %dx%d", img.width(), img.height());
+
+                        file.lrit_data.erase(file.lrit_data.begin() + primary_header.total_header_length, file.lrit_data.end());
+                        file.lrit_data.insert(file.lrit_data.end(), (uint8_t *)img.raw_data(), (uint8_t *)img.raw_data() + img.height() * img.width());
+                    }
+                    else
+                    {
+                        logger->info("Decompressing J2K...");
+
+                        int offset = 0;
+                        {
+                            uint8_t shifter[4] = {0, 0, 0, 0};
+                            for (int i = primary_header.total_header_length; i < (int)file.lrit_data.size(); i++)
+                            {
+                                shifter[0] = shifter[1];
+                                shifter[1] = shifter[2];
+                                shifter[2] = shifter[3];
+                                shifter[3] = file.lrit_data[i];
+
+                                if (shifter[0] == 0xFF && shifter[1] == 0x4F && shifter[2] == 0xFF && shifter[3] == 0x51)
+                                {
+                                    offset = i - primary_header.total_header_length - 3;
+                                    break;
+                                }
+                            }
+                        }
+
+                        image::Image img2 = image::decompress_j2k_openjp2(&file.lrit_data[primary_header.total_header_length + offset],
+                                                                          file.lrit_data.size() - primary_header.total_header_length - offset);
+
+                        int max_val = 0;
+                        for (int i = 0; i < (int)img2.size(); i++)
+                            if (img2.get(i) > max_val)
+                                max_val = img2.get(i);
+
+                        if (img2.depth() != 8)
+                            img2 = img2.to8bits();
+                        image::Image img = img2;
+                        if (max_val == 255)
+                        {
+                            for (int i = 0; i < (int)img.size(); i++)
+                            {
+                                int v = img2.get(i) << 4;
+                                if (v > 255)
+                                    v = 255;
+                                img.set(i, v);
+                            }
+                        }
+                        else
+                        {
+                            for (int i = 0; i < (int)img.size(); i++)
+                            {
+                                int v = img2.get(i) >> 4;
+                                if (v > 255)
+                                    v = 255;
+                                img.set(i, v);
+                            }
+                        }
+
+                        if (img.width() < image_structure_record.columns_count || img.height() < image_structure_record.lines_count)
+                            img.init(8, image_structure_record.columns_count, image_structure_record.lines_count, 1);
+
+                        if (img.depth() != 8)
+                            logger->error("ELEKTRO xRIT JPEG Depth should be 8!");
+
+                        file.lrit_data.erase(file.lrit_data.begin() + primary_header.total_header_length, file.lrit_data.end());
+                        file.lrit_data.insert(file.lrit_data.end(), (uint8_t *)img.raw_data(), (uint8_t *)img.raw_data() + img.height() * img.width());
+                    }
+
+                    if (!std::filesystem::exists(directory + "/IMAGES"))
+                        std::filesystem::create_directory(directory + "/IMAGES");
+
+                    int channel = image_structure_record.channel_number;
+
+                    std::string timestamp = header_parts[10];
+                    std::tm scanTimestamp;
+                    strptime(timestamp.c_str(), "%Y%m%d%H%M", &scanTimestamp);
+                    scanTimestamp.tm_sec = 0;
+
+                    std::string orig_filename = current_filename;
+                    std::string image_id = getHRITImageFilename(&scanTimestamp, image_structure_record.satellite_name.substr(0, 4), channel);
+
+                    if (header_parts[3] == "DISK")
+                    {
+                        if (all_wip_images.count(channel) == 0)
+                            all_wip_images.insert({channel, std::make_unique<wip_images>()});
+
+                        std::unique_ptr<wip_images> &wip_img = all_wip_images[channel];
+
+                        if (segmentedDecoders.count(channel) <= 0)
+                        {
+                            segmentedDecoders.insert(std::pair<int, SegmentedLRITImageDecoder>(channel, SegmentedLRITImageDecoder()));
+                            wip_img->imageStatus = IDLE;
+                            wip_img->img_height = 0;
+                            wip_img->img_width = 0;
+                        }
+
+                        wip_img->imageStatus = RECEIVING;
+
+                        SegmentedLRITImageDecoder &segmentedDecoder = segmentedDecoders[channel];
+
+                        if (segmentedDecoder.image_id != image_id)
+                        {
+                            if (segmentedDecoder.image_id != "")
+                            {
+                                current_filename = image_id;
+
+                                wip_img->imageStatus = SAVING;
+                                image::save_img(segmentedDecoder.image, directory + "/IMAGES/" + current_filename);
+                                wip_img->imageStatus = RECEIVING;
+                            }
+
+                            segmentedDecoder = SegmentedLRITImageDecoder(image_structure_record.total_segment_count,
+                                                                         image_structure_record.columns_count,
+                                                                         image_structure_record.lines_count,
+                                                                         image_id);
+                        }
+
+                        image::Image image(&file.lrit_data[primary_header.total_header_length], 8, image_structure_record.columns_count, image_structure_record.lines_count, 1);
+                        segmentedDecoder.pushSegment(image, image_structure_record.current_segment_number - 1, image_structure_record.lines_count);
+
+                        if (wip_img->textureID > 0)
+                        {
+                            wip_img->img_height = 1000;
+                            wip_img->img_width = 1000;
+                            image::Image imageScaled = segmentedDecoder.image;
+                            imageScaled.resize(wip_img->img_width, wip_img->img_height);
+                            image::image_to_rgba(imageScaled, wip_img->textureBuffer);
+                            wip_img->hasToUpdate = true;
+                        }
+
+                        if (segmentedDecoder.isComplete())
+                        {
+                            current_filename = image_id;
+
+                            wip_img->imageStatus = SAVING;
+                            image::save_img(segmentedDecoder.image, directory + "/IMAGES/" + current_filename);
+                            segmentedDecoder = SegmentedLRITImageDecoder();
+                            wip_img->imageStatus = IDLE;
+                        }
+                    }
+                    else
+                    {
+                        std::string img_type = header_parts[3] + "_" + std::to_string(image_structure_record.current_segment_pos);
+
+                        if (!std::filesystem::exists(directory + "/IMAGES/" + img_type))
+                            std::filesystem::create_directory(directory + "/IMAGES/" + img_type);
+
+                        image::Image image(&file.lrit_data[primary_header.total_header_length], 8, image_structure_record.columns_count, image_structure_record.lines_count, 1);
+                        image::save_img(image, directory + "/IMAGES/" + img_type + "/" + image_id);
+                    }
+                }
+                else
+                {
+                    if (!std::filesystem::exists(directory + "/LRIT"))
+                        std::filesystem::create_directory(directory + "/LRIT");
+
+                    logger->info("Writing file " + directory + "/LRIT/" + file.filename + "...");
+
+                    std::ofstream fileo(directory + "/LRIT/" + file.filename, std::ios::binary);
+                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
+                    fileo.close();
+                }
+            }
+        }
+    } // namespace lrit
+} // namespace fy4
