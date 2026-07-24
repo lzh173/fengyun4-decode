@@ -55,7 +55,7 @@ namespace fy4
 
         void FY4LRITDataDecoderModule::process()
         {
-            logger->warn("All credits for decoding for lzh173 and yzymc. pluginV001");
+            logger->warn("All credits for decoding fy4b by lzh173 ,yzymc ,NBK888. pluginV012");
             std::ifstream data_in;
 
             if (input_data_type == DATA_FILE)
