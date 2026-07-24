@@ -52,7 +52,7 @@ build cmake_object_order_depends_target_fengyun4_support: phony || CMakeFiles\fe
 build CMakeFiles\fengyun4_support.dir\main.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\main.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
   FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
-  INCLUDES = -ID:\satdump\include -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本"
+  INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
@@ -61,7 +61,7 @@ build CMakeFiles\fengyun4_support.dir\main.cpp.obj: CXX_COMPILER__fengyun4_suppo
 build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\module_fy4_lrit_data_decoder.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
   FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
-  INCLUDES = -ID:\satdump\include -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本"
+  INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
@@ -70,7 +70,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder.cpp.obj: 
 build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder_proc.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\module_fy4_lrit_data_decoder_proc.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
   FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
-  INCLUDES = -ID:\satdump\include -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本"
+  INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
@@ -79,7 +79,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder_proc.cpp.
 build CMakeFiles\fengyun4_support.dir\fy4\data\segmented_decoder.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\data\segmented_decoder.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
   FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
-  INCLUDES = -ID:\satdump\include -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本"
+  INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4\data
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
@@ -88,7 +88,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\data\segmented_decoder.cpp.obj: CXX_CO
 build CMakeFiles\fengyun4_support.dir\fy4\dat_decryptor.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\dat_decryptor.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
   FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
-  INCLUDES = -ID:\satdump\include -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本"
+  INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
