@@ -55,7 +55,7 @@ namespace fy4
 
         void FY4LRITDataDecoderModule::process()
         {
-            logger->warn("All credits for decoding fy4b by lzh173 ,yzymc ,NBK888. pluginV012");
+            logger->warn("All credits for decoding FengYun-4B encrypted LRIT files goes to lzh173 NBK888 and yzymc. ");
             std::ifstream data_in;
 
             if (input_data_type == DATA_FILE)

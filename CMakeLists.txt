@@ -4,6 +4,12 @@ project(fengyun4_support VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# ── 平台特定设置（必须在 add_library 之前） ──
+if(WIN32)
+    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 # ── 源文件 ──
 set(SRC
     main.cpp
@@ -28,8 +34,6 @@ if(WIN32)
     )
     target_link_libraries(fengyun4_support PRIVATE "${SATDUMP_ROOT}/bin/satdump_core.lib")
 
-    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
     set_target_properties(fengyun4_support PROPERTIES SUFFIX ".dll" PREFIX "")
 
     install(TARGETS fengyun4_support
@@ -39,7 +43,6 @@ if(WIN32)
 else()
     # ── Linux: 查找 satdump_core 库和头文件 ──
 
-    # 先用 find_library 查找 libsatdump_core.so
     find_library(SATDUMP_CORE_LIB satdump_core
         PATHS /usr/local/lib /usr/lib /usr/lib/x86_64-linux-gnu /opt/satdump/lib
     )
@@ -48,7 +51,6 @@ else()
     endif()
     message(STATUS "Found satdump_core: ${SATDUMP_CORE_LIB}")
 
-    # 查找头文件目录
     find_path(SATDUMP_CORE_INC "core/plugin.h"
         PATHS /usr/local/include /usr/include /opt/satdump/include
         PATH_SUFFIXES satdump
@@ -58,27 +60,20 @@ else()
     endif()
     message(STATUS "SatDump headers: ${SATDUMP_CORE_INC}")
 
-    target_include_directories(fengyun4_support PRIVATE
-        ${SATDUMP_CORE_INC}
-    )
+    target_include_directories(fengyun4_support PRIVATE ${SATDUMP_CORE_INC})
 
-    # 通过 pkg-config 查找 volk（satdump 的传递依赖）
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
         pkg_check_modules(VOLK QUIET volk)
         if(VOLK_FOUND)
             target_include_directories(fengyun4_support PRIVATE ${VOLK_INCLUDE_DIRS})
             target_link_libraries(fengyun4_support PRIVATE ${VOLK_LIBRARIES})
-            message(STATUS "Found volk via pkg-config")
         endif()
         pkg_check_modules(NNG QUIET nng)
         if(NNG_FOUND)
             target_include_directories(fengyun4_support PRIVATE ${NNG_INCLUDE_DIRS})
-            message(STATUS "Found nng via pkg-config")
         endif()
     endif()
-
-    # 如果 volk 没通过 pkg-config 找到，直接搜索
     if(NOT VOLK_FOUND)
         find_path(VOLK_INC "volk.h"
             PATHS /usr/include /usr/local/include
@@ -86,7 +81,6 @@ else()
         )
         if(VOLK_INC)
             target_include_directories(fengyun4_support PRIVATE ${VOLK_INC})
-            message(STATUS "Found volk headers: ${VOLK_INC}")
         endif()
     endif()
 
@@ -97,7 +91,6 @@ else()
         SUFFIX ".so"
     )
 
-    # 从库路径推导安装前缀
     get_filename_component(SATDUMP_ROOT "${SATDUMP_CORE_LIB}" DIRECTORY)
     get_filename_component(SATDUMP_ROOT "${SATDUMP_ROOT}" DIRECTORY)
 

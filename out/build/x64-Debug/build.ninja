@@ -51,7 +51,7 @@ build cmake_object_order_depends_target_fengyun4_support: phony || CMakeFiles\fe
 
 build CMakeFiles\fengyun4_support.dir\main.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\main.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
-  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
+  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MD
   INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir
@@ -60,7 +60,7 @@ build CMakeFiles\fengyun4_support.dir\main.cpp.obj: CXX_COMPILER__fengyun4_suppo
 
 build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\module_fy4_lrit_data_decoder.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
-  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
+  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MD
   INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
@@ -69,7 +69,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder.cpp.obj: 
 
 build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder_proc.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\module_fy4_lrit_data_decoder_proc.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
-  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
+  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MD
   INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
@@ -78,7 +78,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder_proc.cpp.
 
 build CMakeFiles\fengyun4_support.dir\fy4\data\segmented_decoder.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\data\segmented_decoder.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
-  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
+  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MD
   INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4\data
@@ -87,7 +87,7 @@ build CMakeFiles\fengyun4_support.dir\fy4\data\segmented_decoder.cpp.obj: CXX_CO
 
 build CMakeFiles\fengyun4_support.dir\fy4\dat_decryptor.cpp.obj: CXX_COMPILER__fengyun4_support_unscanned_Debug D$:\下载\SatDump-1.2.2-2\fengyun4_support$ -$ 副本\fy4\dat_decryptor.cpp || cmake_object_order_depends_target_fengyun4_support
   DEFINES = -Dfengyun4_support_EXPORTS
-  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd
+  FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MD
   INCLUDES = -I"D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本" -ID:\satdump\include -ID:\satdump\include\satdump
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   OBJECT_FILE_DIR = CMakeFiles\fengyun4_support.dir\fy4
@@ -103,12 +103,12 @@ build CMakeFiles\fengyun4_support.dir\fy4\dat_decryptor.cpp.obj: CXX_COMPILER__f
 # Link the shared library fengyun4_support.dll
 
 build fengyun4_support.dll fengyun4_support.lib: CXX_SHARED_LIBRARY_LINKER__fengyun4_support_Debug CMakeFiles\fengyun4_support.dir\main.cpp.obj CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder.cpp.obj CMakeFiles\fengyun4_support.dir\fy4\module_fy4_lrit_data_decoder_proc.cpp.obj CMakeFiles\fengyun4_support.dir\fy4\data\segmented_decoder.cpp.obj CMakeFiles\fengyun4_support.dir\fy4\dat_decryptor.cpp.obj | D$:\satdump\bin\satdump_core.lib
-  LANGUAGE_COMPILE_FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -MDd
-  LINK_FLAGS = /machine:x64 /debug /INCREMENTAL
+  LANGUAGE_COMPILE_FLAGS = /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -MD
+  LINK_FLAGS = /machine:x64 /debug /INCREMENTAL  /DEF:CMakeFiles\fengyun4_support.dir\.\exports.def
   LINK_LIBRARIES = D:\satdump\bin\satdump_core.lib  kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib
   OBJECT_DIR = CMakeFiles\fengyun4_support.dir
   POST_BUILD = C:\Windows\system32\cmd.exe /C "cd /D "D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本\out\build\x64-Debug" && D:\pwsh\7\pwsh.exe -noprofile -executionpolicy Bypass -file D:/VisualStudio/IDE/VC/vcpkg/scripts/buildsystems/msbuild/applocal.ps1 -targetBinary "D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/fengyun4_support.dll" -installedDir D:/VisualStudio/IDE/VC/vcpkg/installed/x64-windows/debug/bin -OutVariable out"
-  PRE_LINK = cd .
+  PRE_LINK = C:\Windows\system32\cmd.exe /C "D:\VisualStudio\IDE\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe -E __create_def "D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本\out\build\x64-Debug\CMakeFiles\fengyun4_support.dir\.\exports.def" "D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本\out\build\x64-Debug\CMakeFiles\fengyun4_support.dir\.\exports.def.objs" && cd "D:\下载\SatDump-1.2.2-2\fengyun4_support - 副本\out\build\x64-Debug""
   RESTAT = 1
   TARGET_COMPILE_PDB = CMakeFiles\fengyun4_support.dir\
   TARGET_FILE = fengyun4_support.dll
