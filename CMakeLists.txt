@@ -10,9 +10,49 @@ if(WIN32)
     set(SATDUMP_INC "${SATDUMP_ROOT}/include")
     set(SATDUMP_LIB "${SATDUMP_ROOT}/bin/satdump_core.lib")
 else()
-    set(SATDUMP_ROOT "/usr/local" CACHE STRING "SatDump install prefix")
-    set(SATDUMP_INC "${SATDUMP_ROOT}/include")
-    set(SATDUMP_LIB "${SATDUMP_ROOT}/lib/libsatdump_core.so")
+    # ── Linux: 通过多种方式查找 SatDump ──
+
+    # 1) pkg-config
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SATDUMP_PC QUIET satdump_core)
+        if(SATDUMP_PC_FOUND)
+            set(SATDUMP_INC "${SATDUMP_PC_INCLUDE_DIRS}")
+            set(SATDUMP_LIB "${SATDUMP_PC_LIBRARIES}")
+            message(STATUS "Found satdump via pkg-config: ${SATDUMP_PC_LIBRARIES}")
+        endif()
+    endif()
+
+    # 2) 查找库文件
+    if(NOT SATDUMP_LIB)
+        find_library(SATDUMP_LIB NAMES satdump_core
+            PATHS /usr/local/lib /usr/lib /usr/lib/x86_64-linux-gnu /opt/satdump/lib
+        )
+        if(SATDUMP_LIB)
+            get_filename_component(SATDUMP_LIB_DIR ${SATDUMP_LIB} DIRECTORY)
+            message(STATUS "Found satdump_core: ${SATDUMP_LIB}")
+        endif()
+    endif()
+
+    # 3) 查找头文件
+    find_path(_SATDUMP_INC_CORE "satdump/core/plugin.h"
+        PATHS /usr/local/include /usr/include /opt/satdump/include
+    )
+    if(NOT _SATDUMP_INC_CORE)
+        message(FATAL_ERROR "satdump headers not found. Install satdump-dev or set -DSATDUMP_ROOT=...")
+    endif()
+    get_filename_component(SATDUMP_INC "${_SATDUMP_INC_CORE}" DIRECTORY)
+    get_filename_component(SATDUMP_INC "${SATDUMP_INC}" DIRECTORY)
+    message(STATUS "SatDump headers: ${SATDUMP_INC}")
+
+    if(NOT SATDUMP_LIB)
+        message(FATAL_ERROR "satdump_core library not found. Install satdump or set -DSATDUMP_ROOT=...")
+    endif()
+
+    # 从库路径推导安装前缀
+    get_filename_component(SATDUMP_LIB_DIR "${SATDUMP_LIB}" DIRECTORY)
+    get_filename_component(SATDUMP_LIB_DIR "${SATDUMP_LIB_DIR}" DIRECTORY)
+    set(SATDUMP_ROOT "${SATDUMP_LIB_DIR}" CACHE STRING "SatDump install prefix")
 endif()
 
 # ── 源文件 ──
@@ -36,14 +76,10 @@ target_link_libraries(fengyun4_support PRIVATE ${SATDUMP_LIB})
 
 # ── 平台特定设置 ──
 if(WIN32)
-    # 导出所有符号供 PLUGIN_LOADER 使用
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    # 强制 Release CRT 以匹配 SatDump 核心（混用 Debug/Release CRT 会导致崩溃）
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
-    # MSVC DLL 命名
     set_target_properties(fengyun4_support PROPERTIES SUFFIX ".dll" PREFIX "")
 else()
-    # Linux: 使用 GNU 风格命名 libfengyun4_support.so
     set_target_properties(fengyun4_support PROPERTIES
         PREFIX "lib"
         SUFFIX ".so"
@@ -51,7 +87,13 @@ else()
 endif()
 
 # ── 安装 ──
-install(TARGETS fengyun4_support
-    LIBRARY DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
-    RUNTIME DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
-)
+if(WIN32)
+    install(TARGETS fengyun4_support
+        LIBRARY DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
+        RUNTIME DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
+    )
+else()
+    install(TARGETS fengyun4_support
+        LIBRARY DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
+    )
+endif()

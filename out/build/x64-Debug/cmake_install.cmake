@@ -34,14 +34,14 @@ endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-   "D:/satdump/lib/satdump/plugins/fengyun4_support.dll")
+   "D:/satdump/bin/satdump/plugins/fengyun4_support.dll")
   if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
     message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
   endif()
   if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
     message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
   endif()
-  file(INSTALL DESTINATION "D:/satdump/lib/satdump/plugins" TYPE SHARED_LIBRARY FILES "D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/fengyun4_support.dll")
+  file(INSTALL DESTINATION "D:/satdump/bin/satdump/plugins" TYPE SHARED_LIBRARY FILES "D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/fengyun4_support.dll")
 endif()
 
 if(CMAKE_INSTALL_COMPONENT)
