@@ -18,7 +18,8 @@ else()
         pkg_check_modules(SATDUMP_PC QUIET satdump_core)
         if(SATDUMP_PC_FOUND)
             set(SATDUMP_INC "${SATDUMP_PC_INCLUDE_DIRS}")
-            set(SATDUMP_LIB "${SATDUMP_PC_LIBRARIES}")
+            # pkg_check_modules 提供 SATDUMP_PC_LINK_LIBRARIES（含路径的库列表）
+            set(SATDUMP_LIB "${SATDUMP_PC_LINK_LIBRARIES}")
             message(STATUS "Found satdump via pkg-config: ${SATDUMP_PC_LIBRARIES}")
         endif()
     endif()
@@ -34,15 +35,16 @@ else()
         endif()
     endif()
 
-    # 3) 查找头文件
-    find_path(_SATDUMP_INC_CORE "satdump/core/plugin.h"
+    # 3) 查找头文件目录
+    find_path(SATDUMP_INC "core/plugin.h"
         PATHS /usr/local/include /usr/include /opt/satdump/include
+        PATH_SUFFIXES satdump
     )
-    if(NOT _SATDUMP_INC_CORE)
+    if(NOT SATDUMP_INC)
         message(FATAL_ERROR "satdump headers not found. Install satdump-dev or set -DSATDUMP_ROOT=...")
     endif()
-    get_filename_component(SATDUMP_INC "${_SATDUMP_INC_CORE}" DIRECTORY)
-    get_filename_component(SATDUMP_INC "${SATDUMP_INC}" DIRECTORY)
+    # find_path with PATH_SUFFIXES=satdump returns e.g. /usr/include/satdump
+    # This means #include "core/plugin.h" resolves to /usr/include/satdump/core/plugin.h
     message(STATUS "SatDump headers: ${SATDUMP_INC}")
 
     if(NOT SATDUMP_LIB)
@@ -68,7 +70,6 @@ add_library(fengyun4_support SHARED ${SRC})
 
 target_include_directories(fengyun4_support PRIVATE
     ${SATDUMP_INC}
-    ${SATDUMP_INC}/satdump
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
