@@ -1,6 +1,0 @@
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/fengyun4_support.dir
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/edit_cache.dir
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/rebuild_cache.dir
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/list_install_components.dir
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/install.dir
-D:/下载/SatDump-1.2.2-2/fengyun4_support - 副本/out/build/x64-Debug/CMakeFiles/install/local.dir
