@@ -20,6 +20,12 @@ namespace fy4
         FY4LRITDataDecoderModule::FY4LRITDataDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters) : ProcessingModule(input_file, output_file_hint, parameters)
         {
             loadDecryptionKeys();
+
+            // Read module parameters
+            if (parameters.contains("save_encrypted_dat"))
+                save_encrypted_dat = parameters["save_encrypted_dat"].get<bool>();
+            if (parameters.contains("save_raw_cadu"))
+                save_raw_cadu = parameters["save_raw_cadu"].get<bool>();
         }
 
         std::vector<ModuleDataType> FY4LRITDataDecoderModule::getInputTypes()
@@ -109,6 +115,22 @@ namespace fy4
 
             logger->info("Demultiplexing and deframing...");
 
+            // Open raw CADU output if requested
+            if (save_raw_cadu)
+            {
+                std::string cadu_path = directory + "/raw_cadu.bin";
+                raw_cadu_out.open(cadu_path, std::ios::binary);
+                logger->info("Raw CADU output: %s", cadu_path.c_str());
+            }
+
+            // Open encrypted DAT output if requested
+            if (save_encrypted_dat)
+            {
+                std::string enc_path = directory + "/encrypted_dat.bin";
+                encrypted_dat_out.open(enc_path, std::ios::binary);
+                logger->info("Encrypted DAT output: %s", enc_path.c_str());
+            }
+
             ::lrit::LRITDemux lrit_demux(1012, false);
 
             this->directory = directory;
@@ -149,6 +171,10 @@ namespace fy4
                 else
                     input_fifo->read((uint8_t *)&cadu, 1024);
 
+                // Save raw CADU if requested
+                if (save_raw_cadu && raw_cadu_out.is_open())
+                    raw_cadu_out.write((char *)&cadu, 1024);
+
                 std::vector<::lrit::LRITFile> files = lrit_demux.work(cadu);
 
                 for (auto &file : files)
@@ -166,6 +192,11 @@ namespace fy4
 
             data_in.close();
 
+            if (raw_cadu_out.is_open())
+                raw_cadu_out.close();
+            if (encrypted_dat_out.is_open())
+                encrypted_dat_out.close();
+
             for (auto &segmentedDecoder : segmentedDecoders)
                 if (segmentedDecoder.second.image_id != "")
                     image::save_img(segmentedDecoder.second.image, std::string(directory + "/IMAGES/" + segmentedDecoder.second.image_id).c_str());
@@ -174,6 +205,17 @@ namespace fy4
         void FY4LRITDataDecoderModule::drawUI(bool window)
         {
             ImGui::Begin("FY-4x LRIT Data Decoder", NULL, window ? 0 : NOWINDOW_FLAGS);
+
+            // Save options status
+            if (save_encrypted_dat)
+                ImGui::TextColored(style::theme.green, "Saving encrypted DAT");
+            else
+                ImGui::TextDisabled("Save encrypted DAT: off");
+            ImGui::SameLine(200 * ui_scale);
+            if (save_raw_cadu)
+                ImGui::TextColored(style::theme.green, "Saving raw CADU");
+            else
+                ImGui::TextDisabled("Save raw CADU: off");
 
             if (!saved_files_info.empty())
             {
@@ -425,7 +467,7 @@ namespace fy4
 
         std::vector<std::string> FY4LRITDataDecoderModule::getParameters()
         {
-            return {};
+            return {"save_encrypted_dat", "save_raw_cadu"};
         }
 
         std::shared_ptr<ProcessingModule> FY4LRITDataDecoderModule::getInstance(std::string input_file, std::string output_file_hint, nlohmann::json parameters)

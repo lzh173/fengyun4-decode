@@ -236,6 +236,13 @@ namespace fy4
 
                 if (!decrypted_ok)
                 {
+                    // Save to encrypted DAT file if requested
+                    if (encrypted_dat_out.is_open())
+                    {
+                        encrypted_dat_out.write((char *)file.lrit_data.data(), file.lrit_data.size());
+                        encrypted_dat_out.flush();
+                    }
+
                     if (!std::filesystem::exists(directory + "/LRIT_ENCRYPTED"))
                         std::filesystem::create_directory(directory + "/LRIT_ENCRYPTED");
 

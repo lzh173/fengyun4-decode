@@ -18,6 +18,14 @@ namespace fy4
 
             std::string directory;
 
+            // Module parameters
+            bool save_encrypted_dat = false;
+            bool save_raw_cadu = false;
+
+            // Output file streams for raw saving
+            std::ofstream encrypted_dat_out;
+            std::ofstream raw_cadu_out;
+
             enum CustomFileParams
             {
                 IS_ENCRYPTED,
