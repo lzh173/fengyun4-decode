@@ -115,7 +115,7 @@ namespace fy4
 
             logger->info("Demultiplexing and deframing...");
 
-            // Open raw CADU output if requested
+            // Open raw CADU output if requested (realtime, all frames)
             if (save_raw_cadu)
             {
                 std::string cadu_path = directory + "/raw_cadu.bin";
@@ -123,13 +123,8 @@ namespace fy4
                 logger->info("Raw CADU output: %s", cadu_path.c_str());
             }
 
-            // Open encrypted DAT output if requested
-            if (save_encrypted_dat)
-            {
-                std::string enc_path = directory + "/encrypted_dat.bin";
-                encrypted_dat_out.open(enc_path, std::ios::binary);
-                logger->info("Encrypted DAT output: %s", enc_path.c_str());
-            }
+            // Note: save_encrypted_dat saves every encrypted LRIT file to LRIT_ENCRYPTED/
+            // with its original filename (handled in processLRITFile)
 
             ::lrit::LRITDemux lrit_demux(1012, false);
 
@@ -194,8 +189,6 @@ namespace fy4
 
             if (raw_cadu_out.is_open())
                 raw_cadu_out.close();
-            if (encrypted_dat_out.is_open())
-                encrypted_dat_out.close();
 
             for (auto &segmentedDecoder : segmentedDecoders)
                 if (segmentedDecoder.second.image_id != "")
@@ -207,15 +200,15 @@ namespace fy4
             ImGui::Begin("FY-4x LRIT Data Decoder", NULL, window ? 0 : NOWINDOW_FLAGS);
 
             // Save options status
-            if (save_encrypted_dat)
-                ImGui::TextColored(style::theme.green, "Saving encrypted DAT");
-            else
-                ImGui::TextDisabled("Save encrypted DAT: off");
-            ImGui::SameLine(200 * ui_scale);
             if (save_raw_cadu)
-                ImGui::TextColored(style::theme.green, "Saving raw CADU");
+                ImGui::TextColored(style::theme.green, "Saving raw CADU: ON");
             else
-                ImGui::TextDisabled("Save raw CADU: off");
+                ImGui::TextDisabled("Saving raw CADU: OFF");
+            ImGui::SameLine(200 * ui_scale);
+            if (save_encrypted_dat)
+                ImGui::TextColored(style::theme.green, "Saving encrypted DAT: ON");
+            else
+                ImGui::TextDisabled("Saving encrypted DAT: OFF");
 
             if (!saved_files_info.empty())
             {

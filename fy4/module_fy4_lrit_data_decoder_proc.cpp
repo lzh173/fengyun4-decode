@@ -33,6 +33,18 @@ namespace fy4
 
             if (file.custom_flags[IS_ENCRYPTED])
             {
+                // Save encrypted DAT if requested (regardless of decryption result)
+                if (save_encrypted_dat)
+                {
+                    if (!std::filesystem::exists(directory + "/LRIT_ENCRYPTED"))
+                        std::filesystem::create_directory(directory + "/LRIT_ENCRYPTED");
+
+                    logger->info("Saving encrypted: " + directory + "/LRIT_ENCRYPTED/" + file.filename + "...");
+                    std::ofstream fileo(directory + "/LRIT_ENCRYPTED/" + file.filename, std::ios::binary);
+                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
+                    fileo.close();
+                }
+
                 int key_index = file.custom_flags.count(KEY_INDEX) ? file.custom_flags[KEY_INDEX] : -1;
 
                 bool decrypted_ok = false;
@@ -236,21 +248,18 @@ namespace fy4
 
                 if (!decrypted_ok)
                 {
-                    // Save to encrypted DAT file if requested
-                    if (encrypted_dat_out.is_open())
+                    // Fallback: if save_encrypted_dat is OFF, save to LRIT_ENCRYPTED anyway for safety
+                    if (!save_encrypted_dat)
                     {
-                        encrypted_dat_out.write((char *)file.lrit_data.data(), file.lrit_data.size());
-                        encrypted_dat_out.flush();
+                        if (!std::filesystem::exists(directory + "/LRIT_ENCRYPTED"))
+                            std::filesystem::create_directory(directory + "/LRIT_ENCRYPTED");
+
+                        logger->info("Writing encrypted file " + directory + "/LRIT_ENCRYPTED/" + file.filename + "...");
+
+                        std::ofstream fileo(directory + "/LRIT_ENCRYPTED/" + file.filename, std::ios::binary);
+                        fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
+                        fileo.close();
                     }
-
-                    if (!std::filesystem::exists(directory + "/LRIT_ENCRYPTED"))
-                        std::filesystem::create_directory(directory + "/LRIT_ENCRYPTED");
-
-                    logger->info("Writing encrypted file " + directory + "/LRIT_ENCRYPTED/" + file.filename + "...");
-
-                    std::ofstream fileo(directory + "/LRIT_ENCRYPTED/" + file.filename, std::ios::binary);
-                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
-                    fileo.close();
                 }
             }
 
