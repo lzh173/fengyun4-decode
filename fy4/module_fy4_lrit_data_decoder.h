@@ -6,6 +6,7 @@
 #include "common/lrit/lrit_productizer.h"
 #include "dat_decryptor.h"
 #include <vector>
+#include <mutex>
 
 namespace fy4
 {
@@ -65,6 +66,18 @@ namespace fy4
                 std::string filename;        // original filename
             };
             std::vector<DecryptedFileInfo> saved_files_info;
+            std::mutex saved_files_mutex;
+
+            struct ReceivingFileInfo
+            {
+                std::string filename;
+                uint64_t received_bytes = 0;
+                uint64_t total_bytes = 0;
+                bool dat_header_parsed = false;
+            };
+
+            std::mutex receiving_files_mutex;
+            std::map<uintptr_t, ReceivingFileInfo> receiving_files;
 
             void processLRITFile(::lrit::LRITFile &file);
             void processDATFile();

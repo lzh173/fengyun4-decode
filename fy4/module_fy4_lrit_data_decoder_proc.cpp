@@ -412,7 +412,10 @@ namespace fy4
                                                 info.sat_name = make_output_stem(file.filename);
                                             }
                                         }
-                                        saved_files_info.push_back(info);
+                                        {
+                                            std::lock_guard<std::mutex> lock(saved_files_mutex);
+                                            saved_files_info.push_back(std::move(info));
+                                        }
 
                                         return;
                                     }

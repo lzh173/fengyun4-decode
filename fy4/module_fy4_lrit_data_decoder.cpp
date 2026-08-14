@@ -132,8 +132,18 @@ namespace fy4
             ::lrit::LRITDemux lrit_demux(1012, false);
 
             lrit_demux.onParseHeader =
-                [](::lrit::LRITFile &file) -> void
+                [this](::lrit::LRITFile &file) -> void
             {
+                ::lrit::PrimaryHeader primary_header = file.getHeader<::lrit::PrimaryHeader>();
+                const uint64_t data_bytes = (primary_header.data_field_length + 7) / 8;
+                ReceivingFileInfo progress_info;
+                progress_info.filename = file.filename.empty() ? "Receiving LRIT file" : file.filename;
+                progress_info.received_bytes = file.lrit_data.size();
+                progress_info.total_bytes = primary_header.total_header_length + data_bytes;
+
+                std::lock_guard<std::mutex> lock(receiving_files_mutex);
+                receiving_files[reinterpret_cast<uintptr_t>(&file)] = std::move(progress_info);
+
                 if (file.hasHeader<ImageInformationRecord>())
                 {
                     ImageInformationRecord image_structure_record = file.getHeader<ImageInformationRecord>();
@@ -158,6 +168,48 @@ namespace fy4
                 {
                     file.custom_flags.insert_or_assign(IS_ENCRYPTED, false);
                 }
+            };
+
+            lrit_demux.onProcessData =
+                [this](::lrit::LRITFile &file, ccsds::CCSDSPacket &pkt, bool) -> bool
+            {
+                std::lock_guard<std::mutex> lock(receiving_files_mutex);
+                auto it = receiving_files.find(reinterpret_cast<uintptr_t>(&file));
+                if (it == receiving_files.end())
+                    return true;
+
+                ReceivingFileInfo &progress_info = it->second;
+                const size_t packet_data_size = pkt.payload.size() >= 2 ? pkt.payload.size() - 2 : 0;
+                progress_info.received_bytes = file.lrit_data.size() + packet_data_size;
+
+                ::lrit::PrimaryHeader primary_header = file.getHeader<::lrit::PrimaryHeader>();
+                const size_t payload_offset = primary_header.total_header_length;
+                if (!progress_info.dat_header_parsed && file.lrit_data.size() >= payload_offset + 16)
+                {
+                    DATHeader dat_header;
+                    const uint8_t *dat_data = file.lrit_data.data() + payload_offset;
+                    const size_t dat_length = file.lrit_data.size() - payload_offset;
+                    if (parse_dat_header(dat_data, dat_length, dat_header))
+                    {
+                        const uint64_t plain_bytes = (dat_header.data_bits + 7) / 8;
+                        const uint64_t stored_bytes = dat_header.is_encrypted()
+                                                          ? ((plain_bytes + 7) / 8) * 8
+                                                          : plain_bytes;
+                        progress_info.total_bytes = payload_offset + dat_header.total_header + stored_bytes;
+                        progress_info.dat_header_parsed = true;
+                        if (!dat_header.filename.empty())
+                            progress_info.filename = dat_header.filename;
+                    }
+                }
+
+                return true;
+            };
+
+            lrit_demux.onFinalizeData =
+                [this](::lrit::LRITFile &file) -> void
+            {
+                std::lock_guard<std::mutex> lock(receiving_files_mutex);
+                receiving_files.erase(reinterpret_cast<uintptr_t>(&file));
             };
 
             while (input_data_type == DATA_FILE ? !data_in.eof() : input_active.load())
@@ -211,7 +263,13 @@ namespace fy4
             else
                 ImGui::TextDisabled("Saving encrypted DAT: OFF");
 
-            if (!saved_files_info.empty())
+            std::vector<DecryptedFileInfo> saved_files_snapshot;
+            {
+                std::lock_guard<std::mutex> lock(saved_files_mutex);
+                saved_files_snapshot = saved_files_info;
+            }
+
+            if (!saved_files_snapshot.empty())
             {
                 if (ImGui::CollapsingHeader("Decrypted Products", ImGuiTreeNodeFlags_DefaultOpen))
                 {
@@ -225,7 +283,7 @@ namespace fy4
                     ImGui::Text("Container"); ImGui::NextColumn();
                     ImGui::Separator();
 
-                    for (auto &info : saved_files_info)
+                    for (const auto &info : saved_files_snapshot)
                     {
                         std::string sat_level = info.sat_name + " " + info.level;
                         ImGui::Text("%s", sat_level.c_str()); ImGui::NextColumn();
@@ -251,6 +309,28 @@ namespace fy4
             else
             {
                 ImGui::Text("Waiting for decrypted products...");
+            }
+
+            std::vector<ReceivingFileInfo> receiving_snapshot;
+            {
+                std::lock_guard<std::mutex> lock(receiving_files_mutex);
+                for (const auto &entry : receiving_files)
+                    receiving_snapshot.push_back(entry.second);
+            }
+
+            if (!receiving_snapshot.empty() && ImGui::CollapsingHeader("Receiving Files", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                for (const ReceivingFileInfo &info : receiving_snapshot)
+                {
+                    const uint64_t received = std::min(info.received_bytes, info.total_bytes);
+                    const float fraction = info.total_bytes == 0 ? 0.0f :
+                        static_cast<float>(static_cast<double>(received) / static_cast<double>(info.total_bytes));
+                    const std::string overlay = std::to_string(received / 1024) + " / " +
+                        std::to_string(info.total_bytes / 1024) + " KiB";
+
+                    ImGui::TextWrapped("%s", info.filename.c_str());
+                    ImGui::ProgressBar(fraction, ImVec2(ImGui::GetContentRegionAvail().x, 20 * ui_scale), overlay.c_str());
+                }
             }
 
             if (!streamingInput)
