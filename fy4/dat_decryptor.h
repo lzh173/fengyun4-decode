@@ -63,6 +63,24 @@ struct DATHeader
     bool is_encrypted() const { return key_number >= 0; }
 };
 
+// Filename metadata used to distinguish usable AGRI L1 FDI channels from
+// rendered higher-level products such as L2 SWCI composites.
+struct FY4ImageProductInfo
+{
+    std::string satellite;
+    std::string instrument;
+    std::string region;
+    std::string level;
+    std::string data_name;
+    std::string channel;
+    std::string projection;
+    std::string start_timestamp;
+    std::string end_timestamp;
+    std::string resolution;
+
+    bool is_l1_fdi_channel() const;
+};
+
 /**
  * Parse DAT file header.
  * @param data       full file data
@@ -148,6 +166,13 @@ bool parse_fy4_filename(const std::string &raw_filename,
                         std::string &out_sat_name,
                         int &out_channel,
                         std::string &out_timestamp);
+
+/**
+ * Parse the fixed-position FY-4 archive filename fields needed for product
+ * generation. Returns false for malformed names.
+ */
+bool parse_fy4_image_product_info(const std::string &raw_filename,
+                                  FY4ImageProductInfo &out);
 
 /**
  * Build output image filename from DAT internal filename.

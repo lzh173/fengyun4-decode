@@ -17,7 +17,8 @@ namespace fy4
 {
     namespace lrit
     {
-        FY4LRITDataDecoderModule::FY4LRITDataDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters) : ProcessingModule(input_file, output_file_hint, parameters)
+        FY4LRITDataDecoderModule::FY4LRITDataDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters) : ProcessingModule(input_file, output_file_hint, parameters),
+                                                                                                                                                     productizer("agri", false, d_output_file_hint.substr(0, d_output_file_hint.rfind('/')))
         {
             loadDecryptionKeys();
 
@@ -76,6 +77,8 @@ namespace fy4
             if (!std::filesystem::exists(directory))
                 std::filesystem::create_directory(directory);
 
+            this->directory = directory;
+
             logger->info("Using input frames " + d_input_file);
             logger->info("Decoding to " + directory);
 
@@ -127,8 +130,6 @@ namespace fy4
             // with its original filename (handled in processLRITFile)
 
             ::lrit::LRITDemux lrit_demux(1012, false);
-
-            this->directory = directory;
 
             lrit_demux.onParseHeader =
                 [](::lrit::LRITFile &file) -> void
@@ -366,7 +367,7 @@ namespace fy4
 
                     if (sig->is_image)
                     {
-                        image::Image img = image::decompress_jpeg(extracted, extracted_len);
+                        image::Image img = decodeL1FDIJPEG(extracted, extracted_len);
 
                         std::string image_id;
                         std::string sat_name;
@@ -397,9 +398,16 @@ namespace fy4
                         if (!std::filesystem::exists(img_dir))
                             std::filesystem::create_directory(img_dir);
 
-                        std::string out_path = img_dir + "/" + image_id;
-                        image::save_img(img, out_path);
-                        logger->info("Image saved: %s", out_path.c_str());
+                        if (!hdr.filename.empty() && saveL1FDIProduct(hdr.filename, img))
+                        {
+                            logger->info("L1 FDI image added to product: %s", hdr.filename.c_str());
+                        }
+                        else
+                        {
+                            std::string out_path = img_dir + "/" + image_id;
+                            image::save_img(img, out_path);
+                            logger->info("Image saved: %s", out_path.c_str());
+                        }
 
                         {
                             int disp_channel = channel >= 0 ? channel : 0;

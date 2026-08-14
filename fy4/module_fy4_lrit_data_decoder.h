@@ -3,6 +3,7 @@
 #include "core/module.h"
 #include "data/lrit_data.h"
 #include "common/lrit/lrit_file.h"
+#include "common/lrit/lrit_productizer.h"
 #include "dat_decryptor.h"
 #include <vector>
 
@@ -48,6 +49,7 @@ namespace fy4
 
             // Decryption key map: key_index -> 8-byte DES key
             std::map<int, std::array<uint8_t, 8>> decryption_keys;
+            ::lrit::LRITProductizer productizer;
 
             // Info about decrypted files for UI display
             struct DecryptedFileInfo
@@ -67,6 +69,8 @@ namespace fy4
             void processLRITFile(::lrit::LRITFile &file);
             void processDATFile();
             void loadDecryptionKeys();
+            bool saveL1FDIProduct(const std::string &filename, image::Image img);
+            static image::Image decodeL1FDIJPEG(const uint8_t *data, size_t length);
 
             // Helper from module_fy4_lrit_data_decoder_proc.cpp
             static std::string getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel);
