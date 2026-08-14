@@ -1,0 +1,83 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            generator: Visual Studio 17 2022
+          - name: Linux
+            os: ubuntu-latest
+            generator: Ninja
+
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build
+
+      - name: Check out SatDump
+        uses: actions/checkout@v4
+        with:
+          repository: SatDump/SatDump
+          path: satdump
+          submodules: recursive
+
+      - name: Configure SatDump
+        run: >
+          cmake -S satdump -B satdump-build
+          -G "${{ matrix.generator }}"
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/satdump-install
+          -DBUILD_GUI=OFF
+          -DBUILD_TOOLS=OFF
+          -DBUILD_TESTING=OFF
+
+      - name: Build and install SatDump SDK
+        run: |
+          cmake --build satdump-build --config Release --parallel
+          cmake --install satdump-build --config Release
+
+      - name: Configure plugin
+        run: >
+          cmake -S . -B build
+          -G "${{ matrix.generator }}"
+          -DCMAKE_BUILD_TYPE=Release
+          -DSATDUMP_ROOT=${{ github.workspace }}/satdump-install
+          -DCMAKE_PREFIX_PATH=${{ github.workspace }}/satdump-install
+
+      - name: Build plugin
+        run: cmake --build build --config Release --parallel
+
+      - name: Test plugin
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/satdump-install/lib
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fengyun4-decode-${{ runner.os }}
+          path: |
+            build/Release/fengyun4_support.dll
+            build/libfengyun4_support.so
+          if-no-files-found: error
