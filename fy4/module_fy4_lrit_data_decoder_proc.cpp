@@ -13,6 +13,25 @@ namespace fy4
 {
     namespace lrit
     {
+        bool FY4LRITDataDecoderModule::saveL1FDIProduct(const std::string &filename, image::Image img)
+        {
+            FY4ImageProductInfo info;
+            if (!parse_fy4_image_product_info(filename, info) || !info.is_l1_fdi_channel())
+                return false;
+
+            std::tm scan_timestamp = {};
+            if (strptime(info.start_timestamp.c_str(), "%Y%m%d%H%M%S", &scan_timestamp) == nullptr)
+            {
+                logger->warn("Could not parse FY-4 L1 FDI timestamp: %s", info.start_timestamp.c_str());
+                return false;
+            }
+
+            const time_t timestamp = timegm(&scan_timestamp);
+            productizer.saveImage(img, img.depth(), directory + "/IMAGES", info.satellite, info.satellite,
+                                  info.channel, timestamp, info.region);
+            return true;
+        }
+
         std::string FY4LRITDataDecoderModule::getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel)
         {
             std::string utc_filename = sat_name + "_" + std::to_string(channel) + "_" +
@@ -150,21 +169,32 @@ namespace fy4
                                                                  file.lrit_data.begin() + header_len + sig_off);
                                         }
 
-                                        // FY-4B only transmits JPEG payloads (no LRIT image structure)
-                                        // Save raw JPEG bytes and prepare UI display data
+                                        // FY-4B only transmits JPEG payloads (no LRIT image structure).
+                                        // L1 FDI channels become SatDump image products; all other JPEGs,
+                                        // including rendered L2 SWCI composites, remain raw exports.
                                         uint8_t *jpeg_data = &file.lrit_data[header_len];
                                         size_t jpeg_len = file.lrit_data.size() - header_len;
 
                                         if (!std::filesystem::exists(directory + "/IMAGES"))
                                             std::filesystem::create_directory(directory + "/IMAGES");
 
-                                        std::string image_id = make_output_stem(file.filename);
-                                        std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
+                                        FY4ImageProductInfo product_info;
+                                        const bool is_l1_fdi = parse_fy4_image_product_info(file.filename, product_info) &&
+                                                               product_info.is_l1_fdi_channel();
+                                        if (is_l1_fdi && saveL1FDIProduct(file.filename, image::decompress_jpeg(jpeg_data, jpeg_len)))
+                                        {
+                                            logger->info("L1 FDI JPEG added to image product: %s", file.filename.c_str());
+                                        }
+                                        else
+                                        {
+                                            std::string image_id = make_output_stem(file.filename);
+                                            std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
 
-                                        std::ofstream outfile(out_path, std::ios::binary);
-                                        outfile.write((char *)jpeg_data, jpeg_len);
-                                        outfile.close();
-                                        logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+                                            std::ofstream outfile(out_path, std::ios::binary);
+                                            outfile.write((char *)jpeg_data, jpeg_len);
+                                            outfile.close();
+                                            logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+                                        }
 
                                         // Record file info for UI display (from underscore-delimited filename)
                                         DecryptedFileInfo info;
@@ -436,14 +466,31 @@ namespace fy4
                 }
                 else
                 {
-                    if (!std::filesystem::exists(directory + "/LRIT"))
-                        std::filesystem::create_directory(directory + "/LRIT");
+                    // Strip LRIT header: the saved file should contain only the payload,
+                    // not the LRIT framing header (which is only meaningful to the demuxer)
+                    size_t payload_off = primary_header.total_header_length;
+                    if (payload_off > 0 && payload_off < file.lrit_data.size())
+                    {
+                        size_t payload_len = file.lrit_data.size() - payload_off;
 
-                    logger->info("Writing file " + directory + "/LRIT/" + file.filename + "...");
+                        if (!std::filesystem::exists(directory + "/LRIT"))
+                            std::filesystem::create_directory(directory + "/LRIT");
 
-                    std::ofstream fileo(directory + "/LRIT/" + file.filename, std::ios::binary);
-                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
-                    fileo.close();
+                        std::string out_name = file.filename;
+                        size_t dot = out_name.rfind('.');
+                        if (dot != std::string::npos)
+                            out_name = out_name.substr(0, dot);
+
+                        logger->info("Writing file " + directory + "/LRIT/" + out_name + "...");
+
+                        std::ofstream fileo(directory + "/LRIT/" + out_name, std::ios::binary);
+                        fileo.write((char *)file.lrit_data.data() + payload_off, payload_len);
+                        fileo.close();
+                    }
+                    else
+                    {
+                        logger->warn("Invalid header length for file %s, skipping", file.filename.c_str());
+                    }
                 }
             }
         }
