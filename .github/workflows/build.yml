@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - name: Windows
-            os: windows-latest
+            os: windows-2022
             generator: Visual Studio 17 2022
           - name: Linux
             os: ubuntu-latest
@@ -33,7 +33,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build
+          sudo apt-get install -y build-essential cmake ninja-build libvolk-dev
 
       - name: Check out SatDump
         uses: actions/checkout@v4
