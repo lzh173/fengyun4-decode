@@ -542,6 +542,16 @@ namespace fy4
                         outfile.close();
 
                         logger->info("Data saved: %s (%s)", out_path.c_str(), sig->name);
+                        const uint64_t declared_payload_bytes = (hdr.data_bits + 7) / 8;
+                        if (declared_payload_bytes != 0)
+                        {
+                            if (extracted_len == declared_payload_bytes)
+                                logger->info("DAT payload size verified: %zu bytes", extracted_len);
+                            else
+                                logger->warn("DAT payload size mismatch: declared %llu bytes, wrote %zu bytes (difference %lld)",
+                                             (unsigned long long)declared_payload_bytes, extracted_len,
+                                             (long long)extracted_len - (long long)declared_payload_bytes);
+                        }
                     }
                 }
                 else
@@ -552,6 +562,16 @@ namespace fy4
                     dbg_out.write((char *)final_data, final_len);
                     dbg_out.close();
                     logger->info("Raw data dump saved to: %s", dbg_path.c_str());
+                    const uint64_t declared_payload_bytes = (hdr.data_bits + 7) / 8;
+                    if (declared_payload_bytes != 0)
+                    {
+                        if (final_len == declared_payload_bytes)
+                            logger->info("DAT payload size verified: %zu bytes", final_len);
+                        else
+                            logger->warn("DAT payload size mismatch: declared %llu bytes, wrote %zu bytes (difference %lld)",
+                                         (unsigned long long)declared_payload_bytes, final_len,
+                                         (long long)final_len - (long long)declared_payload_bytes);
+                    }
                 }
             }
         }

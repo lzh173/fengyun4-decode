@@ -259,6 +259,7 @@ namespace fy4
             std::string current_filename = file.filename;
 
             ::lrit::PrimaryHeader primary_header = file.getHeader<::lrit::PrimaryHeader>();
+            uint64_t declared_payload_bytes = 0;
 
             if (file.custom_flags[IS_ENCRYPTED])
             {
@@ -317,6 +318,7 @@ namespace fy4
                                 if (dec)
                                 {
                                     trim_to_bits(dec, &dec_len, dat_hdr.data_bits);
+                                    declared_payload_bytes = (dat_hdr.data_bits + 7) / 8;
 
                                     file.lrit_data.erase(file.lrit_data.begin() + header_len,
                                                          file.lrit_data.end());
@@ -419,6 +421,16 @@ namespace fy4
                                             outfile.write((char *)jpeg_data, jpeg_len);
                                             outfile.close();
                                             logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+
+                                            if (declared_payload_bytes != 0)
+                                            {
+                                                if (jpeg_len == declared_payload_bytes)
+                                                    logger->info("DAT payload size verified: %zu bytes", jpeg_len);
+                                                else
+                                                    logger->warn("DAT payload size mismatch: declared %llu bytes, wrote %zu bytes (difference %lld)",
+                                                                 (unsigned long long)declared_payload_bytes, jpeg_len,
+                                                                 (long long)jpeg_len - (long long)declared_payload_bytes);
+                                            }
                                         }
 
                                         recordReceivedFile(file.filename, sig->name);
@@ -444,6 +456,16 @@ namespace fy4
                                         outfile.close();
 
                                         logger->info("Container saved: %s (%s)", out_path.c_str(), sig->name);
+                                        size_t written_len = payload_len - sig_off;
+                                        if (declared_payload_bytes != 0)
+                                        {
+                                            if (written_len == declared_payload_bytes)
+                                                logger->info("DAT payload size verified: %zu bytes", written_len);
+                                            else
+                                                logger->warn("DAT payload size mismatch: declared %llu bytes, wrote %zu bytes (difference %lld)",
+                                                             (unsigned long long)declared_payload_bytes, written_len,
+                                                             (long long)written_len - (long long)declared_payload_bytes);
+                                        }
                                         recordReceivedFile(file.filename, sig->name);
                                         return;
                                     }
