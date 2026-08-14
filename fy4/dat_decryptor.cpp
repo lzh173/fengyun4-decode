@@ -486,21 +486,65 @@ int load_keys(const std::string &path,
 // FY-4 filename parsing
 // ========================================================================
 
+static std::string trim_filename_padding(std::string value)
+{
+    while (!value.empty() && value.back() == '-')
+        value.pop_back();
+    return value;
+}
+
+bool FY4ImageProductInfo::is_l1_fdi_channel() const
+{
+    if (instrument != "AGRI" || level != "L1" || data_name != "FDI")
+        return false;
+    if (channel.size() != 4 || channel[0] != 'C')
+        return false;
+    if (start_timestamp.size() != 14)
+        return false;
+
+    return std::all_of(channel.begin() + 1, channel.end(), [](unsigned char c)
+                       { return std::isdigit(c) != 0; });
+}
+
+bool FY4ImageProductInfo::is_l2_swci_mult() const
+{
+    return instrument == "AGRI" && level == "L2" &&
+           data_name == "SWCI" && channel == "MULT" &&
+           start_timestamp.size() == 14;
+}
+
+bool parse_fy4_image_product_info(const std::string &raw_filename,
+                                  FY4ImageProductInfo &out)
+{
+    auto parts = splitString(raw_filename, '_');
+    if (parts.size() < 12)
+        return false;
+
+    out.satellite = trim_filename_padding(parts[0]);
+    out.instrument = trim_filename_padding(parts[1]);
+    out.region = parts[3];
+    out.level = trim_filename_padding(parts[5]);
+    out.data_name = trim_filename_padding(parts[6]);
+    out.channel = parts[7];
+    out.projection = parts[8];
+    out.start_timestamp = parts[9].substr(0, 14);
+    out.end_timestamp = parts[10].substr(0, 14);
+    out.resolution = parts[11];
+    return true;
+}
+
 bool parse_fy4_filename(const std::string &raw_filename,
                         std::string &out_sat_name,
                         int &out_channel,
                         std::string &out_timestamp)
 {
-    // Split by underscore
-    auto parts = splitString(raw_filename, '_');
-    if (parts.size() < 12)
+    FY4ImageProductInfo info;
+    if (!parse_fy4_image_product_info(raw_filename, info))
         return false;
 
-    // [0] = satellite ID (e.g. "FY4B")
-    out_sat_name = parts[0];
+    out_sat_name = info.satellite;
 
-    // [7] = channel (e.g. "C002")
-    std::string &ch_str = parts[7];
+    const std::string &ch_str = info.channel;
     if (ch_str.size() >= 2 && ch_str[0] == 'C')
     {
         try
@@ -517,10 +561,7 @@ bool parse_fy4_filename(const std::string &raw_filename,
         out_channel = -1;
     }
 
-    // [9] = observation start time (e.g. "20260722074500")
-    out_timestamp = parts[9];
-    if (out_timestamp.size() >= 14)
-        out_timestamp = out_timestamp.substr(0, 14);
+    out_timestamp = info.start_timestamp;
 
     return true;
 }

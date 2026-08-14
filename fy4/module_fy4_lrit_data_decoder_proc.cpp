@@ -8,11 +8,201 @@
 #include "common/image/j2k_utils.h"
 #include <filesystem>
 #include "common/image/io.h"
+#include <csetjmp>
+
+extern "C"
+{
+#include "libs/jpeg/jpeglib.h"
+}
+
+#ifdef const
+#undef const
+#endif
 
 namespace fy4
 {
     namespace lrit
     {
+        namespace
+        {
+            struct FY4JPEGErrorManager
+            {
+                jpeg_error_mgr base;
+                jmp_buf jump_buffer;
+            };
+
+            void fy4_jpeg_error_exit(j_common_ptr cinfo)
+            {
+                longjmp(reinterpret_cast<FY4JPEGErrorManager *>(cinfo->err)->jump_buffer, 1);
+            }
+        }
+
+        image::Image FY4LRITDataDecoderModule::decodeL1FDIJPEG(const uint8_t *data, size_t length)
+        {
+            image::Image img;
+            if (data == nullptr || length == 0 || length > ULONG_MAX)
+                return img;
+
+            jpeg_decompress_struct cinfo = {};
+            FY4JPEGErrorManager error_manager = {};
+            cinfo.err = jpeg_std_error(&error_manager.base);
+            error_manager.base.error_exit = fy4_jpeg_error_exit;
+
+            bool decoder_created = false;
+            if (setjmp(error_manager.jump_buffer))
+            {
+                if (decoder_created)
+                    jpeg_destroy_decompress(&cinfo);
+                return image::Image();
+            }
+
+            jpeg_create_decompress(&cinfo);
+            decoder_created = true;
+            jpeg_mem__src(&cinfo, const_cast<unsigned char *>(data), static_cast<unsigned long>(length));
+            jpeg_read_header(&cinfo, TRUE);
+            cinfo.out_color_space = JCS_GRAYSCALE;
+            jpeg_start_decompress(&cinfo);
+
+            img.init(8, cinfo.output_width, cinfo.output_height, 1);
+            auto *pixels = static_cast<uint8_t *>(img.raw_data());
+            while (cinfo.output_scanline < cinfo.output_height)
+            {
+                JSAMPROW row = pixels + static_cast<size_t>(cinfo.output_scanline) * cinfo.output_width;
+                jpeg_read_scanlines(&cinfo, &row, 1);
+            }
+
+            jpeg_finish_decompress(&cinfo);
+            jpeg_destroy_decompress(&cinfo);
+            return img;
+        }
+
+        image::Image FY4LRITDataDecoderModule::decodeL2MULTJPEG(const uint8_t *data, size_t length)
+        {
+            image::Image img;
+            if (data == nullptr || length == 0 || length > ULONG_MAX)
+                return img;
+
+            jpeg_decompress_struct cinfo = {};
+            FY4JPEGErrorManager error_manager = {};
+            cinfo.err = jpeg_std_error(&error_manager.base);
+            error_manager.base.error_exit = fy4_jpeg_error_exit;
+
+            bool decoder_created = false;
+            if (setjmp(error_manager.jump_buffer))
+            {
+                if (decoder_created)
+                    jpeg_destroy_decompress(&cinfo);
+                return image::Image();
+            }
+
+            jpeg_create_decompress(&cinfo);
+            decoder_created = true;
+            jpeg_mem__src(&cinfo, const_cast<unsigned char *>(data), static_cast<unsigned long>(length));
+            jpeg_read_header(&cinfo, TRUE);
+            cinfo.out_color_space = JCS_RGB;
+            jpeg_start_decompress(&cinfo);
+
+            if (cinfo.output_components != 3)
+            {
+                jpeg_destroy_decompress(&cinfo);
+                return image::Image();
+            }
+
+            img.init(8, cinfo.output_width, cinfo.output_height, 3);
+            std::vector<uint8_t> row(static_cast<size_t>(cinfo.output_width) * cinfo.output_components);
+            while (cinfo.output_scanline < cinfo.output_height)
+            {
+                const size_t y = cinfo.output_scanline;
+                JSAMPROW row_ptr = row.data();
+                jpeg_read_scanlines(&cinfo, &row_ptr, 1);
+                for (size_t x = 0; x < cinfo.output_width; x++)
+                {
+                    img.set(0, x, y, row[x * 3]);
+                    img.set(1, x, y, row[x * 3 + 1]);
+                    img.set(2, x, y, row[x * 3 + 2]);
+                }
+            }
+
+            jpeg_finish_decompress(&cinfo);
+            jpeg_destroy_decompress(&cinfo);
+            return img;
+        }
+
+        bool FY4LRITDataDecoderModule::saveL1FDIProduct(const std::string &filename, image::Image img)
+        {
+            FY4ImageProductInfo info;
+            if (!parse_fy4_image_product_info(filename, info) || !info.is_l1_fdi_channel())
+                return false;
+
+            if (img.raw_data() == nullptr || img.width() == 0 || img.height() == 0 || img.channels() == 0)
+            {
+                logger->warn("Cannot productize invalid L1 FDI image: %s", filename.c_str());
+                return false;
+            }
+
+            std::tm scan_timestamp = {};
+            if (strptime(info.start_timestamp.c_str(), "%Y%m%d%H%M%S", &scan_timestamp) == nullptr)
+            {
+                logger->warn("Could not parse FY-4 L1 FDI timestamp: %s", info.start_timestamp.c_str());
+                return false;
+            }
+
+            const time_t timestamp = timegm(&scan_timestamp);
+            try
+            {
+                productizer.saveImage(img, img.depth(), directory + "/IMAGES", info.satellite, info.satellite,
+                                      info.channel, timestamp, info.region);
+                return true;
+            }
+            catch (const std::exception &e)
+            {
+                logger->error("Could not create product.cbor for L1 FDI %s: %s", filename.c_str(), e.what());
+            }
+            catch (...)
+            {
+                logger->error("Could not create product.cbor for L1 FDI %s: unknown error", filename.c_str());
+            }
+
+            return false;
+        }
+
+        bool FY4LRITDataDecoderModule::saveL2MULTProduct(const std::string &filename, image::Image img)
+        {
+            FY4ImageProductInfo info;
+            if (!parse_fy4_image_product_info(filename, info) || !info.is_l2_swci_mult())
+                return false;
+
+            if (img.raw_data() == nullptr || img.width() == 0 || img.height() == 0 || img.channels() != 3)
+            {
+                logger->warn("Cannot productize invalid L2 SWCI MULT image: %s", filename.c_str());
+                return false;
+            }
+
+            std::tm scan_timestamp = {};
+            if (strptime(info.start_timestamp.c_str(), "%Y%m%d%H%M%S", &scan_timestamp) == nullptr)
+            {
+                logger->warn("Could not parse FY-4 L2 SWCI MULT timestamp: %s", info.start_timestamp.c_str());
+                return false;
+            }
+
+            try
+            {
+                productizer.saveImage(img, img.depth(), directory + "/IMAGES", info.satellite, info.satellite,
+                                      info.channel, timegm(&scan_timestamp), info.region);
+                return true;
+            }
+            catch (const std::exception &e)
+            {
+                logger->error("Could not create product.cbor for L2 SWCI MULT %s: %s", filename.c_str(), e.what());
+            }
+            catch (...)
+            {
+                logger->error("Could not create product.cbor for L2 SWCI MULT %s: unknown error", filename.c_str());
+            }
+
+            return false;
+        }
+
         std::string FY4LRITDataDecoderModule::getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel)
         {
             std::string utc_filename = sat_name + "_" + std::to_string(channel) + "_" +
@@ -150,21 +340,42 @@ namespace fy4
                                                                  file.lrit_data.begin() + header_len + sig_off);
                                         }
 
-                                        // FY-4B only transmits JPEG payloads (no LRIT image structure)
-                                        // Save raw JPEG bytes and prepare UI display data
+                                        // FY-4B only transmits JPEG payloads (no LRIT image structure).
+                                        // L1 FDI is grayscale; the official L2 SWCI/MULT image preserves its RGB pixels.
                                         uint8_t *jpeg_data = &file.lrit_data[header_len];
                                         size_t jpeg_len = file.lrit_data.size() - header_len;
 
                                         if (!std::filesystem::exists(directory + "/IMAGES"))
                                             std::filesystem::create_directory(directory + "/IMAGES");
 
-                                        std::string image_id = make_output_stem(file.filename);
-                                        std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
+                                        FY4ImageProductInfo product_info;
+                                        const bool is_l1_fdi = parse_fy4_image_product_info(file.filename, product_info) &&
+                                                               product_info.is_l1_fdi_channel();
+                                        const bool is_l2_mult = product_info.is_l2_swci_mult();
+                                        image::Image decoded_image;
+                                        if (is_l1_fdi)
+                                            decoded_image = decodeL1FDIJPEG(jpeg_data, jpeg_len);
+                                        else if (is_l2_mult)
+                                            decoded_image = decodeL2MULTJPEG(jpeg_data, jpeg_len);
 
-                                        std::ofstream outfile(out_path, std::ios::binary);
-                                        outfile.write((char *)jpeg_data, jpeg_len);
-                                        outfile.close();
-                                        logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+                                        if (is_l1_fdi && saveL1FDIProduct(file.filename, decoded_image))
+                                        {
+                                            logger->info("L1 FDI JPEG added to image product: %s", file.filename.c_str());
+                                        }
+                                        else if (is_l2_mult && saveL2MULTProduct(file.filename, decoded_image))
+                                        {
+                                            logger->info("L2 SWCI MULT JPEG added to image product: %s", file.filename.c_str());
+                                        }
+                                        else
+                                        {
+                                            std::string image_id = make_output_stem(file.filename);
+                                            std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
+
+                                            std::ofstream outfile(out_path, std::ios::binary);
+                                            outfile.write((char *)jpeg_data, jpeg_len);
+                                            outfile.close();
+                                            logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+                                        }
 
                                         // Record file info for UI display (from underscore-delimited filename)
                                         DecryptedFileInfo info;
@@ -201,7 +412,10 @@ namespace fy4
                                                 info.sat_name = make_output_stem(file.filename);
                                             }
                                         }
-                                        saved_files_info.push_back(info);
+                                        {
+                                            std::lock_guard<std::mutex> lock(saved_files_mutex);
+                                            saved_files_info.push_back(std::move(info));
+                                        }
 
                                         return;
                                     }
@@ -436,14 +650,31 @@ namespace fy4
                 }
                 else
                 {
-                    if (!std::filesystem::exists(directory + "/LRIT"))
-                        std::filesystem::create_directory(directory + "/LRIT");
+                    // Strip LRIT header: the saved file should contain only the payload,
+                    // not the LRIT framing header (which is only meaningful to the demuxer)
+                    size_t payload_off = primary_header.total_header_length;
+                    if (payload_off > 0 && payload_off < file.lrit_data.size())
+                    {
+                        size_t payload_len = file.lrit_data.size() - payload_off;
 
-                    logger->info("Writing file " + directory + "/LRIT/" + file.filename + "...");
+                        if (!std::filesystem::exists(directory + "/LRIT"))
+                            std::filesystem::create_directory(directory + "/LRIT");
 
-                    std::ofstream fileo(directory + "/LRIT/" + file.filename, std::ios::binary);
-                    fileo.write((char *)file.lrit_data.data(), file.lrit_data.size());
-                    fileo.close();
+                        std::string out_name = file.filename;
+                        size_t dot = out_name.rfind('.');
+                        if (dot != std::string::npos)
+                            out_name = out_name.substr(0, dot);
+
+                        logger->info("Writing file " + directory + "/LRIT/" + out_name + "...");
+
+                        std::ofstream fileo(directory + "/LRIT/" + out_name, std::ios::binary);
+                        fileo.write((char *)file.lrit_data.data() + payload_off, payload_len);
+                        fileo.close();
+                    }
+                    else
+                    {
+                        logger->warn("Invalid header length for file %s, skipping", file.filename.c_str());
+                    }
                 }
             }
         }

@@ -3,8 +3,10 @@
 #include "core/module.h"
 #include "data/lrit_data.h"
 #include "common/lrit/lrit_file.h"
+#include "common/lrit/lrit_productizer.h"
 #include "dat_decryptor.h"
 #include <vector>
+#include <mutex>
 
 namespace fy4
 {
@@ -48,6 +50,7 @@ namespace fy4
 
             // Decryption key map: key_index -> 8-byte DES key
             std::map<int, std::array<uint8_t, 8>> decryption_keys;
+            ::lrit::LRITProductizer productizer;
 
             // Info about decrypted files for UI display
             struct DecryptedFileInfo
@@ -63,10 +66,26 @@ namespace fy4
                 std::string filename;        // original filename
             };
             std::vector<DecryptedFileInfo> saved_files_info;
+            std::mutex saved_files_mutex;
+
+            struct ReceivingFileInfo
+            {
+                std::string filename;
+                uint64_t received_bytes = 0;
+                uint64_t total_bytes = 0;
+                bool dat_header_parsed = false;
+            };
+
+            std::mutex receiving_files_mutex;
+            std::map<uintptr_t, ReceivingFileInfo> receiving_files;
 
             void processLRITFile(::lrit::LRITFile &file);
             void processDATFile();
             void loadDecryptionKeys();
+            bool saveL1FDIProduct(const std::string &filename, image::Image img);
+            bool saveL2MULTProduct(const std::string &filename, image::Image img);
+            static image::Image decodeL1FDIJPEG(const uint8_t *data, size_t length);
+            static image::Image decodeL2MULTJPEG(const uint8_t *data, size_t length);
 
             // Helper from module_fy4_lrit_data_decoder_proc.cpp
             static std::string getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel);

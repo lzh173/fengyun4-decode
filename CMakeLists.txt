@@ -98,3 +98,32 @@ else()
         LIBRARY DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
     )
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(fy4_filename_tests
+        tests/fy4_filename_tests.cpp
+        fy4/dat_decryptor.cpp
+    )
+    target_include_directories(fy4_filename_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    if(WIN32)
+        target_include_directories(fy4_filename_tests PRIVATE
+            "${SATDUMP_ROOT}/include"
+            "${SATDUMP_ROOT}/include/satdump"
+        )
+        target_link_libraries(fy4_filename_tests PRIVATE "${SATDUMP_ROOT}/bin/satdump_core.lib")
+    else()
+        target_include_directories(fy4_filename_tests PRIVATE ${SATDUMP_CORE_INC})
+        target_link_libraries(fy4_filename_tests PRIVATE ${SATDUMP_CORE_LIB})
+    endif()
+
+    add_test(NAME fy4_filename_tests COMMAND fy4_filename_tests)
+    if(WIN32)
+        set_tests_properties(fy4_filename_tests PROPERTIES
+            ENVIRONMENT "PATH=${SATDUMP_ROOT}/bin;$ENV{PATH}"
+        )
+    endif()
+endif()
