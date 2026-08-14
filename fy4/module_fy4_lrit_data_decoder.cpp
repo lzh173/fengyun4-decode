@@ -18,7 +18,7 @@ namespace fy4
     namespace lrit
     {
         FY4LRITDataDecoderModule::FY4LRITDataDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters) : ProcessingModule(input_file, output_file_hint, parameters),
-                                                                                                                                                     productizer("agri", false, d_output_file_hint.substr(0, d_output_file_hint.rfind('/')))
+                                                                                                                                                     productizer("fy4_agri", false, d_output_file_hint.substr(0, d_output_file_hint.rfind('/')))
         {
             loadDecryptionKeys();
 
@@ -367,7 +367,18 @@ namespace fy4
 
                     if (sig->is_image)
                     {
-                        image::Image img = decodeL1FDIJPEG(extracted, extracted_len);
+                        FY4ImageProductInfo product_info;
+                        const bool has_product_info = !hdr.filename.empty() &&
+                                                      parse_fy4_image_product_info(hdr.filename, product_info);
+                        const bool is_l1_fdi = has_product_info && product_info.is_l1_fdi_channel();
+                        const bool is_l2_mult = has_product_info && product_info.is_l2_swci_mult();
+                        image::Image img;
+                        if (is_l1_fdi)
+                            img = decodeL1FDIJPEG(extracted, extracted_len);
+                        else if (is_l2_mult)
+                            img = decodeL2MULTJPEG(extracted, extracted_len);
+                        else
+                            img = decodeL1FDIJPEG(extracted, extracted_len);
 
                         std::string image_id;
                         std::string sat_name;
@@ -398,9 +409,13 @@ namespace fy4
                         if (!std::filesystem::exists(img_dir))
                             std::filesystem::create_directory(img_dir);
 
-                        if (!hdr.filename.empty() && saveL1FDIProduct(hdr.filename, img))
+                        if (is_l1_fdi && saveL1FDIProduct(hdr.filename, img))
                         {
                             logger->info("L1 FDI image added to product: %s", hdr.filename.c_str());
+                        }
+                        else if (is_l2_mult && saveL2MULTProduct(hdr.filename, img))
+                        {
+                            logger->info("L2 SWCI MULT image added to product: %s", hdr.filename.c_str());
                         }
                         else
                         {

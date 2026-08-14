@@ -79,6 +79,7 @@ struct FY4ImageProductInfo
     std::string resolution;
 
     bool is_l1_fdi_channel() const;
+    bool is_l2_swci_mult() const;
 };
 
 /**

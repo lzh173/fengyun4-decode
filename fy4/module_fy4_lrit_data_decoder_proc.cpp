@@ -76,6 +76,58 @@ namespace fy4
             return img;
         }
 
+        image::Image FY4LRITDataDecoderModule::decodeL2MULTJPEG(const uint8_t *data, size_t length)
+        {
+            image::Image img;
+            if (data == nullptr || length == 0 || length > ULONG_MAX)
+                return img;
+
+            jpeg_decompress_struct cinfo = {};
+            FY4JPEGErrorManager error_manager = {};
+            cinfo.err = jpeg_std_error(&error_manager.base);
+            error_manager.base.error_exit = fy4_jpeg_error_exit;
+
+            bool decoder_created = false;
+            if (setjmp(error_manager.jump_buffer))
+            {
+                if (decoder_created)
+                    jpeg_destroy_decompress(&cinfo);
+                return image::Image();
+            }
+
+            jpeg_create_decompress(&cinfo);
+            decoder_created = true;
+            jpeg_mem__src(&cinfo, const_cast<unsigned char *>(data), static_cast<unsigned long>(length));
+            jpeg_read_header(&cinfo, TRUE);
+            cinfo.out_color_space = JCS_RGB;
+            jpeg_start_decompress(&cinfo);
+
+            if (cinfo.output_components != 3)
+            {
+                jpeg_destroy_decompress(&cinfo);
+                return image::Image();
+            }
+
+            img.init(8, cinfo.output_width, cinfo.output_height, 3);
+            std::vector<uint8_t> row(static_cast<size_t>(cinfo.output_width) * cinfo.output_components);
+            while (cinfo.output_scanline < cinfo.output_height)
+            {
+                const size_t y = cinfo.output_scanline;
+                JSAMPROW row_ptr = row.data();
+                jpeg_read_scanlines(&cinfo, &row_ptr, 1);
+                for (size_t x = 0; x < cinfo.output_width; x++)
+                {
+                    img.set(0, x, y, row[x * 3]);
+                    img.set(1, x, y, row[x * 3 + 1]);
+                    img.set(2, x, y, row[x * 3 + 2]);
+                }
+            }
+
+            jpeg_finish_decompress(&cinfo);
+            jpeg_destroy_decompress(&cinfo);
+            return img;
+        }
+
         bool FY4LRITDataDecoderModule::saveL1FDIProduct(const std::string &filename, image::Image img)
         {
             FY4ImageProductInfo info;
@@ -109,6 +161,43 @@ namespace fy4
             catch (...)
             {
                 logger->error("Could not create product.cbor for L1 FDI %s: unknown error", filename.c_str());
+            }
+
+            return false;
+        }
+
+        bool FY4LRITDataDecoderModule::saveL2MULTProduct(const std::string &filename, image::Image img)
+        {
+            FY4ImageProductInfo info;
+            if (!parse_fy4_image_product_info(filename, info) || !info.is_l2_swci_mult())
+                return false;
+
+            if (img.raw_data() == nullptr || img.width() == 0 || img.height() == 0 || img.channels() != 3)
+            {
+                logger->warn("Cannot productize invalid L2 SWCI MULT image: %s", filename.c_str());
+                return false;
+            }
+
+            std::tm scan_timestamp = {};
+            if (strptime(info.start_timestamp.c_str(), "%Y%m%d%H%M%S", &scan_timestamp) == nullptr)
+            {
+                logger->warn("Could not parse FY-4 L2 SWCI MULT timestamp: %s", info.start_timestamp.c_str());
+                return false;
+            }
+
+            try
+            {
+                productizer.saveImage(img, img.depth(), directory + "/IMAGES", info.satellite, info.satellite,
+                                      info.channel, timegm(&scan_timestamp), info.region);
+                return true;
+            }
+            catch (const std::exception &e)
+            {
+                logger->error("Could not create product.cbor for L2 SWCI MULT %s: %s", filename.c_str(), e.what());
+            }
+            catch (...)
+            {
+                logger->error("Could not create product.cbor for L2 SWCI MULT %s: unknown error", filename.c_str());
             }
 
             return false;
@@ -252,8 +341,7 @@ namespace fy4
                                         }
 
                                         // FY-4B only transmits JPEG payloads (no LRIT image structure).
-                                        // L1 FDI channels become SatDump image products; all other JPEGs,
-                                        // including rendered L2 SWCI composites, remain raw exports.
+                                        // L1 FDI is grayscale; the official L2 SWCI/MULT image preserves its RGB pixels.
                                         uint8_t *jpeg_data = &file.lrit_data[header_len];
                                         size_t jpeg_len = file.lrit_data.size() - header_len;
 
@@ -263,13 +351,20 @@ namespace fy4
                                         FY4ImageProductInfo product_info;
                                         const bool is_l1_fdi = parse_fy4_image_product_info(file.filename, product_info) &&
                                                                product_info.is_l1_fdi_channel();
+                                        const bool is_l2_mult = product_info.is_l2_swci_mult();
                                         image::Image decoded_image;
                                         if (is_l1_fdi)
                                             decoded_image = decodeL1FDIJPEG(jpeg_data, jpeg_len);
+                                        else if (is_l2_mult)
+                                            decoded_image = decodeL2MULTJPEG(jpeg_data, jpeg_len);
 
                                         if (is_l1_fdi && saveL1FDIProduct(file.filename, decoded_image))
                                         {
                                             logger->info("L1 FDI JPEG added to image product: %s", file.filename.c_str());
+                                        }
+                                        else if (is_l2_mult && saveL2MULTProduct(file.filename, decoded_image))
+                                        {
+                                            logger->info("L2 SWCI MULT JPEG added to image product: %s", file.filename.c_str());
                                         }
                                         else
                                         {

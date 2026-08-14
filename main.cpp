@@ -1,4 +1,5 @@
 #include "core/plugin.h"
+#include "core/config.h"
 #include "logger.h"
 #include "core/module.h"
 
@@ -14,6 +15,23 @@ public:
 
     void init()
     {
+        auto &instruments = satdump::config::main_cfg["viewer"]["instruments"];
+        if (!instruments.contains("fy4_agri"))
+        {
+            instruments["fy4_agri"] = {
+                {"handler", "image_handler"},
+                {"name", "FY-4 AGRI"},
+                {"rgb_composites", {
+                    {"C002 Pseudo-color", {
+                        {"equation", "chC002"},
+                        {"equalize", true},
+                        {"apply_lut", true},
+                        {"autogen", true}
+                    }}
+                }}
+            };
+        }
+
         satdump::eventBus->register_handler<RegisterModulesEvent>(registerPluginsHandler);
     }
 

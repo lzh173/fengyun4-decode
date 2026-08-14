@@ -35,7 +35,15 @@ int main()
 
     FY4ImageProductInfo l2_info;
     passed = expect(parse_fy4_image_product_info(l2_swci, l2_info), "L2 SWCI filename should parse") && passed;
-    passed = expect(!l2_info.is_l1_fdi_channel(), "L2 SWCI composite must remain a raw JPEG export") && passed;
+    passed = expect(!l2_info.is_l1_fdi_channel(), "L2 SWCI composite must not be treated as an L1 channel") && passed;
+    passed = expect(l2_info.is_l2_swci_mult(), "L2 SWCI MULT must be added as the MULT product layer") && passed;
+
+    FY4ImageProductInfo non_mult_info;
+    passed = expect(parse_fy4_image_product_info(
+                        "FY4B-_AGRI--_N_REGC_1050E_L2-_SWCI_C002_GLL_20260814041500_20260814042959_1000M_V0001.dat",
+                        non_mult_info),
+                    "non-MULT L2 SWCI filename should parse") && passed;
+    passed = expect(!non_mult_info.is_l2_swci_mult(), "only L2 SWCI MULT is an official composite layer") && passed;
 
     const std::string invalid_channel =
         "FY4B-_AGRI--_N_REGC_1050E_L1-_FDI-_MULT_GLL_20260814041500_20260814042959_1000M_V0001.dat";

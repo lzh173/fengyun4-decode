@@ -506,6 +506,13 @@ bool FY4ImageProductInfo::is_l1_fdi_channel() const
                        { return std::isdigit(c) != 0; });
 }
 
+bool FY4ImageProductInfo::is_l2_swci_mult() const
+{
+    return instrument == "AGRI" && level == "L2" &&
+           data_name == "SWCI" && channel == "MULT" &&
+           start_timestamp.size() == 14;
+}
+
 bool parse_fy4_image_product_info(const std::string &raw_filename,
                                   FY4ImageProductInfo &out)
 {
