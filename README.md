@@ -2,6 +2,10 @@
 
 SatDump plugin for decoding FengYun-4 LRIT data.
 
+## Disclaimer
+
+This project is provided only for learning about data encoding and decoding principles. No real satellite reception data, operational data, or real decryption keys were used while writing or testing this code. The author makes no warranty and accepts no responsibility of any kind for any data decoded by this project, including its accuracy, completeness, availability, or suitability for any purpose.
+
 ## Features
 
 - Decrypts encrypted FY-4 DAT payloads.
@@ -44,4 +48,3 @@ Replace the example value with the key that you are authorized to use. Do not pu
 ```powershell
 ctest --test-dir build -C Release --output-on-failure
 ```
-
