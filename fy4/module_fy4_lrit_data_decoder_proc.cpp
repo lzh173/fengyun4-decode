@@ -215,6 +215,45 @@ namespace fy4
             return utc_filename;
         }
 
+        void FY4LRITDataDecoderModule::recordReceivedFile(const std::string &filename,
+                                                           const std::string &container_type)
+        {
+            DecryptedFileInfo info;
+            info.container_type = container_type;
+            info.filename = filename;
+
+            auto parts = splitString(filename, '_');
+            if (parts.size() >= 12)
+            {
+                info.sat_name = parts[0];
+                if (!info.sat_name.empty() && info.sat_name.back() == '-')
+                    info.sat_name.pop_back();
+
+                info.instrument = parts[1];
+                info.instrument.erase(std::remove(info.instrument.begin(), info.instrument.end(), '-'),
+                                      info.instrument.end());
+
+                info.region = parts[3];
+                info.level = parts[5];
+                if (!info.level.empty() && info.level.back() == '-')
+                    info.level.pop_back();
+
+                info.channel = parts[7];
+                info.timestamp = parts[9];
+                if (info.timestamp.size() >= 14)
+                    info.timestamp = info.timestamp.substr(0, 14);
+
+                info.resolution = parts[11];
+            }
+            else
+            {
+                info.sat_name = make_output_stem(filename);
+            }
+
+            std::lock_guard<std::mutex> lock(saved_files_mutex);
+            saved_files_info.push_back(std::move(info));
+        }
+
         void FY4LRITDataDecoderModule::processLRITFile(::lrit::LRITFile &file)
         {
             std::string current_filename = file.filename;
@@ -253,11 +292,16 @@ namespace fy4
                             uint8_t *payload = file.lrit_data.data() + header_len;
 
                             DATHeader dat_hdr;
-                            bool has_dat = parse_dat_header(payload, payload_len, dat_hdr);
+                            // The DAT primary header is the LRIT primary header at the
+                            // beginning of the complete file, not the encrypted payload.
+                            bool has_dat = parse_dat_header(file.lrit_data.data(),
+                                                            file.lrit_data.size(), dat_hdr);
 
-                            if (has_dat && dat_hdr.is_encrypted() && dat_hdr.total_header < payload_len)
+                            if (has_dat && dat_hdr.is_encrypted() &&
+                                dat_hdr.total_header >= header_len &&
+                                dat_hdr.total_header < file.lrit_data.size())
                             {
-                                size_t container_enc_offset = header_len + dat_hdr.total_header;
+                                size_t container_enc_offset = dat_hdr.total_header;
                                 size_t container_enc_len = file.lrit_data.size() - container_enc_offset;
 
                                 logger->info("DAT: total_header=%u, key=%d, data_bits=%llu, filename='%s'",
@@ -377,45 +421,7 @@ namespace fy4
                                             logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
                                         }
 
-                                        // Record file info for UI display (from underscore-delimited filename)
-                                        DecryptedFileInfo info;
-                                        info.container_type = "JPEG";
-                                        info.filename = file.filename;
-                                        {
-                                            auto parts = splitString(file.filename, '_');
-                                            if (parts.size() >= 12)
-                                            {
-                                                // [0] satellite ID, strip trailing dash: "FY4B-" -> "FY4B"
-                                                info.sat_name = parts[0];
-                                                if (!info.sat_name.empty() && info.sat_name.back() == '-')
-                                                    info.sat_name.pop_back();
-                                                // [1] instrument: "-AGRI--" -> "AGRI"
-                                                info.instrument = parts[1];
-                                                info.instrument.erase(std::remove(info.instrument.begin(), info.instrument.end(), '-'), info.instrument.end());
-                                                // [3] region: "REGC"
-                                                info.region = parts[3];
-                                                // [5] level: "L1-" -> "L1"
-                                                info.level = parts[5];
-                                                if (!info.level.empty() && info.level.back() == '-')
-                                                    info.level.pop_back();
-                                                // [7] channel: "C002"
-                                                info.channel = parts[7];
-                                                // [9] start timestamp
-                                                info.timestamp = parts[9];
-                                                if (info.timestamp.size() >= 14)
-                                                    info.timestamp = info.timestamp.substr(0, 14);
-                                                // [11] resolution: "1000M"
-                                                info.resolution = parts[11];
-                                            }
-                                            else
-                                            {
-                                                info.sat_name = make_output_stem(file.filename);
-                                            }
-                                        }
-                                        {
-                                            std::lock_guard<std::mutex> lock(saved_files_mutex);
-                                            saved_files_info.push_back(std::move(info));
-                                        }
+                                        recordReceivedFile(file.filename, sig->name);
 
                                         return;
                                     }
@@ -438,6 +444,7 @@ namespace fy4
                                         outfile.close();
 
                                         logger->info("Container saved: %s (%s)", out_path.c_str(), sig->name);
+                                        recordReceivedFile(file.filename, sig->name);
                                         return;
                                     }
                                 }

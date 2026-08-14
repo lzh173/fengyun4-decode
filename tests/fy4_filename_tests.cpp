@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -57,6 +58,31 @@ int main()
     passed = expect(parse_fy4_filename(l1_fdi, satellite, channel, timestamp), "legacy parser should parse L1 FDI") && passed;
     passed = expect(satellite == "FY4B" && channel == 2 && timestamp == "20260814041500",
                     "legacy parser should return normalized metadata") && passed;
+
+    std::vector<uint8_t> dat_header(230, 0);
+    dat_header[1] = 0;
+    dat_header[2] = 16;
+    dat_header[3] = 0x97;
+    dat_header[6] = 0;
+    dat_header[7] = 230;
+    dat_header[13] = 0x5d;
+    dat_header[14] = 0xfe;
+    dat_header[15] = 0x10;
+    dat_header[16] = 2;
+    dat_header[17] = 0;
+    dat_header[18] = 214;
+    DATHeader parsed_dat_header;
+    passed = expect(parse_dat_header(dat_header.data(), dat_header.size(), parsed_dat_header),
+                    "complete LRIT/DAT header should parse") && passed;
+    passed = expect(parsed_dat_header.total_header == 230 && parsed_dat_header.data_bits == 6159888,
+                    "DAT header must retain the payload offset and effective bit length") && passed;
+
+    std::vector<uint8_t> padded_hdf5(769992, 0x06);
+    const size_t expected_hdf5_bytes = 769986;
+    size_t padded_hdf5_len = padded_hdf5.size();
+    trim_to_bits(padded_hdf5.data(), &padded_hdf5_len, 6159888);
+    passed = expect(padded_hdf5_len == expected_hdf5_bytes,
+                    "HDF5 output must exclude DES padding bytes") && passed;
 
     return passed ? 0 : 1;
 }

@@ -84,6 +84,7 @@ namespace fy4
             void loadDecryptionKeys();
             bool saveL1FDIProduct(const std::string &filename, image::Image img);
             bool saveL2MULTProduct(const std::string &filename, image::Image img);
+            void recordReceivedFile(const std::string &filename, const std::string &container_type);
             static image::Image decodeL1FDIJPEG(const uint8_t *data, size_t length);
             static image::Image decodeL2MULTJPEG(const uint8_t *data, size_t length);
 
