@@ -125,5 +125,11 @@ if(BUILD_TESTING)
         set_tests_properties(fy4_filename_tests PROPERTIES
             ENVIRONMENT "PATH=${SATDUMP_ROOT}/bin;$ENV{PATH}"
         )
+
+        # Make the test runnable from Visual Studio as well as through CTest.
+        # CTest's ENVIRONMENT property is not applied by the VS debugger.
+        set_property(TARGET fy4_filename_tests PROPERTY
+            VS_DEBUGGER_ENVIRONMENT "PATH=${SATDUMP_ROOT}/bin;%PATH%"
+        )
     endif()
 endif()
