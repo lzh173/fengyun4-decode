@@ -38,7 +38,7 @@ Use one key per line, with the key number followed by a hexadecimal DES key:
 
 ```text
 # key_number=16_hex_character_des_key
-1=0123456789ABCDEF
+1:0123456789ABCDEF
 ```
 
 Replace the example value with the key that you are authorized to use. Do not publish, share, or include operational keys in issues, commits, releases, or build artifacts.
