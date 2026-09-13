@@ -453,7 +453,9 @@ namespace fy4
                         const bool is_l1_fdi = has_product_info && product_info.is_l1_fdi_channel();
                         const bool is_l2_mult = has_product_info && product_info.is_l2_swci_mult();
                         image::Image img;
-                        if (is_l1_fdi)
+                        if (sig->name == std::string("PNG"))
+                            img = decodePNG(extracted, extracted_len);
+                        else if (is_l1_fdi)
                             img = decodeL1FDIJPEG(extracted, extracted_len);
                         else if (is_l2_mult)
                             img = decodeL2MULTJPEG(extracted, extracted_len);
@@ -497,13 +499,22 @@ namespace fy4
                         {
                             logger->info("L2 SWCI MULT image added to product: %s", hdr.filename.c_str());
                         }
-                        else
+                        else if (sig->name == std::string("JPEG"))
                         {
                             std::string out_path = img_dir + "/" + image_id;
                             image::save_img(img, out_path);
                             logger->info("Image saved: %s", out_path.c_str());
                         }
+                        else
+                        {
+                            std::string out_path = img_dir + "/" + image_id + sig->extension;
+                            std::ofstream outfile(out_path, std::ios::binary);
+                            outfile.write((char *)extracted, extracted_len);
+                            outfile.close();
+                            logger->info("%s saved: %s (%zu bytes)", sig->name, out_path.c_str(), extracted_len);
+                        }
 
+                        if (img.raw_data() != nullptr && img.width() > 0 && img.height() > 0)
                         {
                             int disp_channel = channel >= 0 ? channel : 0;
                             if (all_wip_images.count(disp_channel) == 0)
@@ -518,6 +529,9 @@ namespace fy4
                             image::image_to_rgba(display_img, wip->textureBuffer);
                             wip->hasToUpdate = true;
                         }
+
+                        if (!hdr.filename.empty())
+                            recordReceivedFile(hdr.filename, sig->name);
                     }
                     else
                     {
@@ -552,6 +566,9 @@ namespace fy4
                                              (unsigned long long)declared_payload_bytes, extracted_len,
                                              (long long)extracted_len - (long long)declared_payload_bytes);
                         }
+
+                        if (!hdr.filename.empty())
+                            recordReceivedFile(hdr.filename, sig->name);
                     }
                 }
                 else

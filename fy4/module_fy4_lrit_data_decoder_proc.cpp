@@ -9,6 +9,7 @@
 #include <filesystem>
 #include "common/image/io.h"
 #include <csetjmp>
+#include <climits>
 
 extern "C"
 {
@@ -125,6 +126,16 @@ namespace fy4
 
             jpeg_finish_decompress(&cinfo);
             jpeg_destroy_decompress(&cinfo);
+            return img;
+        }
+
+        image::Image FY4LRITDataDecoderModule::decodePNG(const uint8_t *data, size_t length)
+        {
+            image::Image img;
+            if (data == nullptr || length == 0 || length > static_cast<size_t>(INT_MAX))
+                return img;
+
+            image::load_img(img, const_cast<uint8_t *>(data), static_cast<int>(length));
             return img;
         }
 
@@ -386,23 +397,25 @@ namespace fy4
                                                                  file.lrit_data.begin() + header_len + sig_off);
                                         }
 
-                                        // FY-4B only transmits JPEG payloads (no LRIT image structure).
-                                        // L1 FDI is grayscale; the official L2 SWCI/MULT image preserves its RGB pixels.
-                                        uint8_t *jpeg_data = &file.lrit_data[header_len];
-                                        size_t jpeg_len = file.lrit_data.size() - header_len;
+                                        const bool is_png = sig->name == std::string("PNG");
+                                        uint8_t *image_data = &file.lrit_data[header_len];
+                                        size_t image_len = file.lrit_data.size() - header_len;
 
                                         if (!std::filesystem::exists(directory + "/IMAGES"))
                                             std::filesystem::create_directory(directory + "/IMAGES");
 
                                         FY4ImageProductInfo product_info;
-                                        const bool is_l1_fdi = parse_fy4_image_product_info(file.filename, product_info) &&
+                                        const bool has_product_info = parse_fy4_image_product_info(file.filename, product_info);
+                                        const bool is_l1_fdi = has_product_info &&
                                                                product_info.is_l1_fdi_channel();
-                                        const bool is_l2_mult = product_info.is_l2_swci_mult();
+                                        const bool is_l2_mult = has_product_info && product_info.is_l2_swci_mult();
                                         image::Image decoded_image;
-                                        if (is_l1_fdi)
-                                            decoded_image = decodeL1FDIJPEG(jpeg_data, jpeg_len);
+                                        if (is_png)
+                                            decoded_image = decodePNG(image_data, image_len);
+                                        else if (is_l1_fdi)
+                                            decoded_image = decodeL1FDIJPEG(image_data, image_len);
                                         else if (is_l2_mult)
-                                            decoded_image = decodeL2MULTJPEG(jpeg_data, jpeg_len);
+                                            decoded_image = decodeL2MULTJPEG(image_data, image_len);
 
                                         if (is_l1_fdi && saveL1FDIProduct(file.filename, decoded_image))
                                         {
@@ -415,21 +428,22 @@ namespace fy4
                                         else
                                         {
                                             std::string image_id = make_output_stem(file.filename);
-                                            std::string out_path = directory + "/IMAGES/" + image_id + ".jpg";
+                                            const std::string output_extension = is_png ? ".png" : ".jpg";
+                                            std::string out_path = directory + "/IMAGES/" + image_id + output_extension;
 
                                             std::ofstream outfile(out_path, std::ios::binary);
-                                            outfile.write((char *)jpeg_data, jpeg_len);
+                                            outfile.write((char *)image_data, image_len);
                                             outfile.close();
-                                            logger->info("JPEG saved: %s (%zu bytes)", out_path.c_str(), jpeg_len);
+                                            logger->info("%s saved: %s (%zu bytes)", sig->name, out_path.c_str(), image_len);
 
                                             if (declared_payload_bytes != 0)
                                             {
-                                                if (jpeg_len == declared_payload_bytes)
-                                                    logger->info("DAT payload size verified: %zu bytes", jpeg_len);
+                                                if (image_len == declared_payload_bytes)
+                                                    logger->info("DAT payload size verified: %zu bytes", image_len);
                                                 else
                                                     logger->warn("DAT payload size mismatch: declared %llu bytes, wrote %zu bytes (difference %lld)",
-                                                                 (unsigned long long)declared_payload_bytes, jpeg_len,
-                                                                 (long long)jpeg_len - (long long)declared_payload_bytes);
+                                                                 (unsigned long long)declared_payload_bytes, image_len,
+                                                                 (long long)image_len - (long long)declared_payload_bytes);
                                             }
                                         }
 

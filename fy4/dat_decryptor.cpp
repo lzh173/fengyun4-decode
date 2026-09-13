@@ -320,6 +320,7 @@ static const ContainerSignature SIGNATURES[] = {
     {"HDF4",       (const uint8_t*)"\x0e\x03\x13\x01",   4, ".h4",  false},
     {"NetCDF3",    (const uint8_t*)"CDF\x01",             4, ".nc",  false},
     {"NetCDF3-64", (const uint8_t*)"CDF\x02",             4, ".nc4", false},
+    {"PNG",        (const uint8_t*)"\x89PNG\r\n\x1a\n", 8, ".png", true},
     {"JPEG",       (const uint8_t*)"\xff\xd8\xff",        3, ".jpg", true},
     {nullptr, nullptr, 0, nullptr, false}
 };

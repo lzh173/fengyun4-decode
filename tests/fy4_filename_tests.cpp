@@ -84,5 +84,12 @@ int main()
     passed = expect(padded_hdf5_len == expected_hdf5_bytes,
                     "HDF5 output must exclude DES padding bytes") && passed;
 
+    const uint8_t png_signature[] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    size_t png_offset = 0;
+    const ContainerSignature *png_container = detect_container(png_signature, sizeof(png_signature), &png_offset);
+    passed = expect(png_container != nullptr && std::string(png_container->name) == "PNG" &&
+                        std::string(png_container->extension) == ".png" && png_container->is_image && png_offset == 0,
+                    "PNG signature should be detected as an image container") && passed;
+
     return passed ? 0 : 1;
 }
