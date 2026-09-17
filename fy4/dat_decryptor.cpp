@@ -287,20 +287,20 @@ bool parse_dat_header(const uint8_t *data, size_t data_len, DATHeader &out)
         }
         else if (rec_type == (uint8_t)DATRecordType::FILE_NAME)
         {
-            // Type 4: [type(1)] [len(2)] [filename(100)] [trailer(N)] ...
-            int name_offset = 3;
-            int name_max    = std::min((int)rec_len - 3, 100);
+            // Type 4: [type(1)] [len(2)] [filename(125)] [trailer(11)] [reserved...]
+            constexpr int name_offset = 3;
+            constexpr int filename_length = 125;
+            constexpr int trailer_length = 11;
+            int name_max = std::min((int)rec_len - name_offset, filename_length);
             const char *name_start = (const char *)(data + cursor + name_offset);
             size_t name_len = strnlen(name_start, name_max);
             out.filename = std::string(name_start, name_len);
 
-            // Trailer after filename
-            int trailer_start = name_offset + 100;
-            if (trailer_start < (int)rec_len)
+            const int trailer_start = name_offset + filename_length;
+            if (trailer_start + trailer_length <= (int)rec_len)
             {
-                int trailer_len = rec_len - trailer_start;
                 out.container_trailer = std::string(
-                    (const char *)(data + cursor + trailer_start), trailer_len);
+                    (const char *)(data + cursor + trailer_start), trailer_length);
             }
         }
         // Type 2 (geographic info) -- skipped
@@ -514,11 +514,71 @@ bool FY4ImageProductInfo::is_l2_swci_mult() const
            start_timestamp.size() == 14;
 }
 
+static bool has_trailer(const std::string &trailer, const char *expected, size_t expected_len)
+{
+    return trailer.size() == expected_len &&
+           std::memcmp(trailer.data(), expected, expected_len) == 0;
+}
+
+FY4ProductDataType detect_fy4_product_data_type(const FY4ImageProductInfo &info,
+                                                 const std::string &container_trailer)
+{
+    static constexpr char netcdf3_trailer[] =
+        "\x00\x00\x0F\xFF\x00\x00\x0F\xFF\x4E\x43\x00";
+    static constexpr char jpeg_trailer[] =
+        "\x0D\xAC\x25\x1C\x5D\xC0\x84\xD0\x4A\x50\x47";
+    static constexpr char png_trailer[] =
+        "\x00\x00\x07\xFF\x00\x00\x07\xFF\x70\x6E\x67";
+    static constexpr char evte_rgb888_trailer[] =
+        "\x00\x00\x02\xA6\x00\x00\x02\xA6\x00\x00\x00";
+
+    if (info.satellite == "FY4B" && info.region == "DISK" &&
+        info.level == "L2" && info.data_name == "FHS" &&
+        info.channel == "MULT" && info.projection == "GLL" &&
+        info.resolution == "2000M" && info.version == "V0002" &&
+        has_trailer(container_trailer, netcdf3_trailer, sizeof(netcdf3_trailer) - 1))
+        return FY4ProductDataType::NETCDF3;
+
+    if (info.satellite == "FY4B" && info.region == "REGC" &&
+        info.projection == "GLL" && info.resolution == "1000M" &&
+        info.version == "V0001" &&
+        has_trailer(container_trailer, jpeg_trailer, sizeof(jpeg_trailer) - 1))
+    {
+        if ((info.level == "L1" && info.data_name == "FDI" && info.channel == "C002") ||
+            (info.level == "L2" && info.data_name == "SWCI" && info.channel == "MULT"))
+            return FY4ProductDataType::JPEG;
+    }
+
+    if (info.satellite == "FY4B" && info.region == "REGX" &&
+        info.level == "L2" && info.channel == "MULT" &&
+        info.projection == "GLL" && info.resolution == "4000M" &&
+        info.version == "V0002" &&
+        has_trailer(container_trailer, png_trailer, sizeof(png_trailer) - 1) &&
+        (info.data_name == "CIX" || info.data_name == "QPE"))
+        return FY4ProductDataType::PNG;
+
+    if (info.satellite == "FY4C" && info.region == "AREA" &&
+        info.level == "L2" && info.data_name == "EVTE" &&
+        info.channel == "SING" && info.projection == "GLL" &&
+        info.resolution == "008KM" && info.version == "V0001" &&
+        has_trailer(container_trailer, evte_rgb888_trailer, sizeof(evte_rgb888_trailer) - 1))
+        return FY4ProductDataType::RGB888;
+
+    return FY4ProductDataType::UNKNOWN;
+}
+
+bool is_fy4c_evte_rgb888_product(const FY4ImageProductInfo &info,
+                                 const std::string &container_trailer)
+{
+    return detect_fy4_product_data_type(info, container_trailer) ==
+           FY4ProductDataType::RGB888;
+}
+
 bool parse_fy4_image_product_info(const std::string &raw_filename,
                                   FY4ImageProductInfo &out)
 {
     auto parts = splitString(raw_filename, '_');
-    if (parts.size() < 12)
+    if (parts.size() < 13)
         return false;
 
     out.satellite = trim_filename_padding(parts[0]);
@@ -531,6 +591,10 @@ bool parse_fy4_image_product_info(const std::string &raw_filename,
     out.start_timestamp = parts[9].substr(0, 14);
     out.end_timestamp = parts[10].substr(0, 14);
     out.resolution = parts[11];
+    out.version = trim_filename_padding(parts[12]);
+    size_t extension = out.version.rfind('.');
+    if (extension != std::string::npos)
+        out.version = out.version.substr(0, extension);
     return true;
 }
 

@@ -52,6 +52,51 @@ int main()
     passed = expect(parse_fy4_image_product_info(invalid_channel, invalid_info), "non-channel FDI filename should parse") && passed;
     passed = expect(!invalid_info.is_l1_fdi_channel(), "FDI MULT must not be productized as a channel") && passed;
 
+    FY4ImageProductInfo evte_info;
+    const std::string evte =
+        "FY4C-_AGRI--_N_AREA_1050E_L2-_EVTE_SING_GLL_20260915000000_20260915001459_008KM_V0001.dat";
+    const std::string evte_trailer("\x00\x00\x02\xA6\x00\x00\x02\xA6\x00\x00\x00", 11);
+    passed = expect(parse_fy4_image_product_info(evte, evte_info), "FY4C EVTE filename should parse") && passed;
+    passed = expect(is_fy4c_evte_rgb888_product(evte_info, evte_trailer),
+                    "only the FY4C EVTE trailer and filename combination should select RGB888") && passed;
+
+    FY4ImageProductInfo lfie_info;
+    const std::string lfie =
+        "FY4C-_AGRI--_N_REGX_1050E_L2-_LFIE_SING_GLL_20260915000000_20260915001459_010KM_MIV02.dat";
+    const std::string png_trailer("\x00\x00\x2A\xEF\x00\x00\x2A\xEF\x70\x6E\x67", 11);
+    passed = expect(parse_fy4_image_product_info(lfie, lfie_info), "FY4C LFIE filename should parse") && passed;
+    passed = expect(!is_fy4c_evte_rgb888_product(lfie_info, png_trailer),
+                    "FY4C LFIE must retain default container handling") && passed;
+
+    struct ProductDataTypeCase
+    {
+        const char *filename;
+        std::string trailer;
+        FY4ProductDataType expected_type;
+    };
+    const ProductDataTypeCase product_type_cases[] = {
+        {"FY4B-_AGRI--_N_DISK_1050E_L2-_FHS-_MULT_GLL_20260915000000_20260915001459_2000M_V0002.dat",
+         std::string("\x00\x00\x0F\xFF\x00\x00\x0F\xFF\x4E\x43\x00", 11), FY4ProductDataType::NETCDF3},
+        {"FY4B-_AGRI--_N_REGC_1050E_L1-_FDI-_C002_GLL_20260915000000_20260915001459_1000M_V0001.dat",
+         std::string("\x0D\xAC\x25\x1C\x5D\xC0\x84\xD0\x4A\x50\x47", 11), FY4ProductDataType::JPEG},
+        {"FY4B-_AGRI--_N_REGC_1050E_L2-_SWCI_MULT_GLL_20260915000000_20260915001459_1000M_V0001.dat",
+         std::string("\x0D\xAC\x25\x1C\x5D\xC0\x84\xD0\x4A\x50\x47", 11), FY4ProductDataType::JPEG},
+        {"FY4B-_AGRI--_N_REGX_1050E_L2-_CIX-_MULT_GLL_20260915000000_20260915001459_4000M_V0002.dat",
+         std::string("\x00\x00\x07\xFF\x00\x00\x07\xFF\x70\x6E\x67", 11), FY4ProductDataType::PNG},
+        {"FY4B-_AGRI--_N_REGX_1050E_L2-_QPE-_MULT_GLL_20260915000000_20260915001459_4000M_V0002.dat",
+         std::string("\x00\x00\x07\xFF\x00\x00\x07\xFF\x70\x6E\x67", 11), FY4ProductDataType::PNG},
+        {evte.c_str(), evte_trailer, FY4ProductDataType::RGB888},
+        {lfie.c_str(), png_trailer, FY4ProductDataType::UNKNOWN},
+    };
+    for (const ProductDataTypeCase &product_case : product_type_cases)
+    {
+        FY4ImageProductInfo product_info;
+        passed = expect(parse_fy4_image_product_info(product_case.filename, product_info),
+                        "known product filename should parse") && passed;
+        passed = expect(detect_fy4_product_data_type(product_info, product_case.trailer) == product_case.expected_type,
+                        "known filename and trailer combination should select its data type") && passed;
+    }
+
     std::string satellite;
     int channel = -1;
     std::string timestamp;
@@ -76,6 +121,31 @@ int main()
                     "complete LRIT/DAT header should parse") && passed;
     passed = expect(parsed_dat_header.total_header == 230 && parsed_dat_header.data_bits == 6159888,
                     "DAT header must retain the payload offset and effective bit length") && passed;
+
+    std::vector<uint8_t> type4_header(230, 0);
+    type4_header[1] = 0;
+    type4_header[2] = 16;
+    type4_header[6] = 0;
+    type4_header[7] = 230;
+    type4_header[16] = 2;
+    type4_header[17] = 0;
+    type4_header[18] = 51;
+    type4_header[67] = 4;
+    type4_header[68] = 0;
+    type4_header[69] = 146;
+    for (size_t i = 0; i < evte.size(); i++)
+        type4_header[70 + i] = static_cast<uint8_t>(evte[i]);
+    for (size_t i = 0; i < evte_trailer.size(); i++)
+        type4_header[195 + i] = static_cast<uint8_t>(evte_trailer[i]);
+    type4_header[213] = 7;
+    type4_header[214] = 0;
+    type4_header[215] = 17;
+    DATHeader parsed_type4_header;
+    passed = expect(parse_dat_header(type4_header.data(), type4_header.size(), parsed_type4_header),
+                    "Type 4 DAT header should parse") && passed;
+    passed = expect(parsed_type4_header.filename == evte &&
+                        parsed_type4_header.container_trailer == evte_trailer,
+                    "Type 4 parser must use the 125-byte filename field and exact 11-byte trailer") && passed;
 
     std::vector<uint8_t> padded_hdf5(769992, 0x06);
     const size_t expected_hdf5_bytes = 769986;

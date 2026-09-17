@@ -438,16 +438,52 @@ namespace fy4
             }
 
             {
+                FY4ImageProductInfo product_info;
+                FY4ProductDataType product_data_type = FY4ProductDataType::UNKNOWN;
+                if (!hdr.filename.empty() &&
+                    parse_fy4_image_product_info(hdr.filename, product_info))
+                    product_data_type = detect_fy4_product_data_type(product_info, hdr.container_trailer);
+
+                if (product_data_type == FY4ProductDataType::RGB888)
+                {
+                    image::Image img = decodeFY4CRGB888(final_data, final_len);
+                    if (img.raw_data() == nullptr)
+                    {
+                        logger->warn("FY4C EVTE RGB888 payload has %zu bytes; expected 4050000. Falling back to raw output.",
+                                     final_len);
+                    }
+                    else
+                    {
+                        std::string img_dir = saved_directory + "/IMAGES";
+                        if (!std::filesystem::exists(img_dir))
+                            std::filesystem::create_directory(img_dir);
+
+                        const std::string image_id = make_output_stem(hdr.filename);
+                        const std::string out_path = img_dir + "/" + image_id + ".png";
+                        image::save_img(img, out_path);
+                        logger->info("FY4C EVTE RGB888 image saved: %s", out_path.c_str());
+                        recordReceivedFile(hdr.filename, "RGB888");
+                        return;
+                    }
+                }
+
                 size_t sig_offset = 0;
                 const ContainerSignature *sig = detect_container(final_data, final_len, &sig_offset);
                 if (sig)
                 {
+                    if ((product_data_type == FY4ProductDataType::NETCDF3 &&
+                         std::string(sig->name) != "NetCDF3") ||
+                        (product_data_type == FY4ProductDataType::JPEG &&
+                         std::string(sig->name) != "JPEG") ||
+                        (product_data_type == FY4ProductDataType::PNG &&
+                         std::string(sig->name) != "PNG"))
+                        logger->warn("DAT trailer product type does not match detected %s container", sig->name);
+
                     uint8_t *extracted = final_data + sig_offset;
                     size_t extracted_len = final_len - sig_offset;
 
                     if (sig->is_image)
                     {
-                        FY4ImageProductInfo product_info;
                         const bool has_product_info = !hdr.filename.empty() &&
                                                       parse_fy4_image_product_info(hdr.filename, product_info);
                         const bool is_l1_fdi = has_product_info && product_info.is_l1_fdi_channel();

@@ -57,8 +57,8 @@ struct DATHeader
     uint32_t total_header      = 0;    // Total header length (incl. secondary)
     uint64_t data_bits         = 0;    // Effective data bits
     int      key_number        = -1;   // Key index (-1 = no encryption)
-    std::string filename;              // Original filename (from Type 4, max 100 bytes)
-    std::string container_trailer;     // Container trailer (from Type 4)
+    std::string filename;              // Original filename (from the 125-byte Type 4 field)
+    std::string container_trailer;     // 11-byte container trailer following the filename
 
     bool is_encrypted() const { return key_number >= 0; }
 };
@@ -77,9 +77,19 @@ struct FY4ImageProductInfo
     std::string start_timestamp;
     std::string end_timestamp;
     std::string resolution;
+    std::string version;
 
     bool is_l1_fdi_channel() const;
     bool is_l2_swci_mult() const;
+};
+
+enum class FY4ProductDataType
+{
+    UNKNOWN,
+    NETCDF3,
+    JPEG,
+    PNG,
+    RGB888,
 };
 
 /**
@@ -157,7 +167,7 @@ bool normalize_key(const char *str, uint8_t out[8]);
  *   [7]=channel, [9]=observation start time, [10]=observation end time,
  *   [11]=resolution
  *
- * @param raw_filename   raw filename from Type 4 record (100-byte field)
+ * @param raw_filename   raw filename from Type 4 record (125-byte field)
  * @param out_sat_name   output: satellite name (e.g. "FY4B")
  * @param out_channel    output: channel number (parsed from "C002" as 2)
  * @param out_timestamp  output: timestamp string (YYYYMMDDHHMMSS format)
@@ -174,6 +184,12 @@ bool parse_fy4_filename(const std::string &raw_filename,
  */
 bool parse_fy4_image_product_info(const std::string &raw_filename,
                                   FY4ImageProductInfo &out);
+
+FY4ProductDataType detect_fy4_product_data_type(const FY4ImageProductInfo &info,
+                                                 const std::string &container_trailer);
+
+bool is_fy4c_evte_rgb888_product(const FY4ImageProductInfo &info,
+                                 const std::string &container_trailer);
 
 /**
  * Build output image filename from DAT internal filename.

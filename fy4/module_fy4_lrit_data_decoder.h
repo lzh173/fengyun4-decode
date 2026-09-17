@@ -88,6 +88,7 @@ namespace fy4
             static image::Image decodeL1FDIJPEG(const uint8_t *data, size_t length);
             static image::Image decodeL2MULTJPEG(const uint8_t *data, size_t length);
             static image::Image decodePNG(const uint8_t *data, size_t length);
+            static image::Image decodeFY4CRGB888(const uint8_t *data, size_t length);
 
             // Helper from module_fy4_lrit_data_decoder_proc.cpp
             static std::string getHRITImageFilename(std::tm *timeReadable, std::string sat_name, int channel);

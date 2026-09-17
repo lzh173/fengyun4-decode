@@ -139,6 +139,28 @@ namespace fy4
             return img;
         }
 
+        image::Image FY4LRITDataDecoderModule::decodeFY4CRGB888(const uint8_t *data, size_t length)
+        {
+            constexpr int width = 1500;
+            constexpr int height = 900;
+            constexpr size_t expected_length = static_cast<size_t>(width) * height * 3;
+            image::Image img;
+            if (data == nullptr || length != expected_length)
+                return img;
+
+            img.init(8, width, height, 3);
+            for (size_t pixel = 0; pixel < static_cast<size_t>(width) * height; pixel++)
+            {
+                const size_t source = pixel * 3;
+                const size_t x = pixel % width;
+                const size_t y = pixel / width;
+                img.set(0, x, y, data[source]);
+                img.set(1, x, y, data[source + 1]);
+                img.set(2, x, y, data[source + 2]);
+            }
+            return img;
+        }
+
         bool FY4LRITDataDecoderModule::saveL1FDIProduct(const std::string &filename, image::Image img)
         {
             FY4ImageProductInfo info;
@@ -289,6 +311,8 @@ namespace fy4
                 int key_index = file.custom_flags.count(KEY_INDEX) ? file.custom_flags[KEY_INDEX] : -1;
 
                 bool decrypted_ok = false;
+                DATHeader dat_hdr;
+                bool has_dat = false;
                 if (key_index >= 0)
                 {
                     auto it = decryption_keys.find(key_index);
@@ -303,11 +327,10 @@ namespace fy4
                             size_t payload_len = file.lrit_data.size() - header_len;
                             uint8_t *payload = file.lrit_data.data() + header_len;
 
-                            DATHeader dat_hdr;
                             // The DAT primary header is the LRIT primary header at the
                             // beginning of the complete file, not the encrypted payload.
-                            bool has_dat = parse_dat_header(file.lrit_data.data(),
-                                                            file.lrit_data.size(), dat_hdr);
+                            has_dat = parse_dat_header(file.lrit_data.data(),
+                                                       file.lrit_data.size(), dat_hdr);
 
                             if (has_dat && dat_hdr.is_encrypted() &&
                                 dat_hdr.total_header >= header_len &&
@@ -379,6 +402,32 @@ namespace fy4
                                 size_t payload_offset = header_len;
                                 size_t payload_len = file.lrit_data.size() - header_len;
 
+                                FY4ImageProductInfo product_info;
+                                FY4ProductDataType product_data_type = FY4ProductDataType::UNKNOWN;
+                                if (has_dat && parse_fy4_image_product_info(file.filename, product_info))
+                                    product_data_type = detect_fy4_product_data_type(product_info, dat_hdr.container_trailer);
+
+                                if (product_data_type == FY4ProductDataType::RGB888)
+                                {
+                                    image::Image decoded_image = decodeFY4CRGB888(
+                                        file.lrit_data.data() + payload_offset, payload_len);
+                                    if (decoded_image.raw_data() != nullptr)
+                                    {
+                                        if (!std::filesystem::exists(directory + "/IMAGES"))
+                                            std::filesystem::create_directory(directory + "/IMAGES");
+
+                                        const std::string image_id = make_output_stem(file.filename);
+                                        const std::string out_path = directory + "/IMAGES/" + image_id + ".png";
+                                        image::save_img(decoded_image, out_path);
+                                        logger->info("FY4C EVTE RGB888 image saved: %s", out_path.c_str());
+                                        recordReceivedFile(file.filename, "RGB888");
+                                        return;
+                                    }
+
+                                    logger->warn("FY4C EVTE RGB888 payload has %zu bytes; expected 4050000, trying container detection",
+                                                 payload_len);
+                                }
+
                                 size_t sig_off = 0;
                                 const ContainerSignature *sig = detect_container(
                                     file.lrit_data.data() + payload_offset,
@@ -386,6 +435,14 @@ namespace fy4
 
                                 if (sig)
                                 {
+                                    if ((product_data_type == FY4ProductDataType::NETCDF3 &&
+                                         std::string(sig->name) != "NetCDF3") ||
+                                        (product_data_type == FY4ProductDataType::JPEG &&
+                                         std::string(sig->name) != "JPEG") ||
+                                        (product_data_type == FY4ProductDataType::PNG &&
+                                         std::string(sig->name) != "PNG"))
+                                        logger->warn("DAT trailer product type does not match detected %s container", sig->name);
+
                                     if (sig->is_image)
                                     {
                                         logger->info("Decrypted payload is %s at offset %zu",
@@ -404,7 +461,6 @@ namespace fy4
                                         if (!std::filesystem::exists(directory + "/IMAGES"))
                                             std::filesystem::create_directory(directory + "/IMAGES");
 
-                                        FY4ImageProductInfo product_info;
                                         const bool has_product_info = parse_fy4_image_product_info(file.filename, product_info);
                                         const bool is_l1_fdi = has_product_info &&
                                                                product_info.is_l1_fdi_channel();
