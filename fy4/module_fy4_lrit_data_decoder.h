@@ -23,6 +23,7 @@ namespace fy4
             // Module parameters
             bool save_encrypted_dat = false;
             bool save_raw_cadu = false;
+            bool productize_containers = true;
 
             // Output file streams for raw saving
             std::ofstream raw_cadu_out;

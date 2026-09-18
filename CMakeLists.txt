@@ -40,6 +40,11 @@ if(WIN32)
         LIBRARY DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
         RUNTIME DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
     )
+
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/pipelines/"
+        DESTINATION "${SATDUMP_ROOT}/bin/satdump/pipelines"
+        FILES_MATCHING PATTERN "*.json"
+    )
 else()
     # ── Linux: 查找 satdump_core 库和头文件 ──
 
@@ -96,6 +101,11 @@ else()
 
     install(TARGETS fengyun4_support
         LIBRARY DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
+    )
+
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/pipelines/"
+        DESTINATION "${SATDUMP_ROOT}/share/satdump/pipelines"
+        FILES_MATCHING PATTERN "*.json"
     )
 endif()
 

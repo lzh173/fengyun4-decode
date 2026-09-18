@@ -461,6 +461,20 @@ namespace fy4
                                         if (!std::filesystem::exists(directory + "/IMAGES"))
                                             std::filesystem::create_directory(directory + "/IMAGES");
 
+                                        if (!productize_containers)
+                                        {
+                                            const std::string raw_path = directory + "/IMAGES/" +
+                                                                         make_output_stem(file.filename) +
+                                                                         sig->extension;
+                                            std::ofstream raw_file(raw_path, std::ios::binary);
+                                            raw_file.write((char *)image_data, image_len);
+                                            raw_file.close();
+                                            logger->info("%s saved raw: %s (%zu bytes)",
+                                                         sig->name, raw_path.c_str(), image_len);
+                                            recordReceivedFile(file.filename, sig->name);
+                                            return;
+                                        }
+
                                         const bool has_product_info = parse_fy4_image_product_info(file.filename, product_info);
                                         const bool is_l1_fdi = has_product_info &&
                                                                product_info.is_l1_fdi_channel();

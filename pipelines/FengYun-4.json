@@ -1,0 +1,359 @@
+{
+	"fengyun4_a_lrit": {
+		"name": "FengYun-4A LRIT",
+		"live": true,
+		"live_cfg": {
+			"pkt_size": 10240,
+			"default": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				],
+				[
+					3,
+					0
+				]
+			],
+			"server": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				]
+			],
+			"client": [
+				[
+					3,
+					0
+				]
+			]
+		},
+		"frequencies": [
+			[
+				"LRIT",
+				1697000000.0
+			]
+		],
+		"parameters": {
+			"ts_input": {
+				"type": "bool",
+				"value": false,
+				"name": "TS Input",
+				"description": "Input TS instead of BBFrame"
+			}
+		},
+		"work": {
+			"baseband": {},
+			"bbframe": {
+				"dvbs2_demod": {
+					"symbolrate": 150000,
+					"rrc_alpha": 0.25,
+					"pll_bw": 0.0025,
+					"clock_alpha": 0.0025,
+					"modcod": 9,
+					"sof_thresold": 10
+				}
+			},
+			"cadu": {
+				"s2_udp_cadu_extractor": {
+					"bb_size": 53840,
+					"pid": 3000
+				},
+				"products": {
+					"fy4_lrit_data_decoder": {}
+				}
+			}
+		}
+	},
+	"fengyun4_b_lrit": {
+		"name": "FengYun-4B LRIT",
+		"live": true,
+		"live_cfg": {
+			"pkt_size": 10240,
+			"default": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				],
+				[
+					3,
+					0
+				]
+			],
+			"server": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				]
+			],
+			"client": [
+				[
+					3,
+					0
+				]
+			]
+		},
+		"frequencies": [
+			[
+				"LRIT",
+				1697000000.0
+			]
+		],
+		"parameters": {
+			"ts_input": {
+				"type": "bool",
+				"value": false,
+				"name": "TS Input",
+				"description": "Input TS instead of BBFrame"
+			},
+			"productize_containers": {
+				"type": "bool",
+				"value": true,
+				"name": "Productize Image Containers",
+				"description": "Decode supported images and create SatDump products where applicable; disable to save original JPEG/PNG files directly to IMAGES"
+			},
+			"save_encrypted_dat": {
+				"type": "bool",
+				"value": true,
+				"name": "Save Encrypted DAT",
+				"description": "Keep a copy of encrypted DAT/LRIT files in LRIT_ENCRYPTED before decryption"
+			},
+			"save_raw_cadu": {
+				"type": "bool",
+				"value": false,
+				"name": "Save Raw CADU",
+				"description": "Save received raw CADU frames for troubleshooting"
+			}
+		},
+		"work": {
+			"baseband": {},
+			"bbframe": {
+				"dvbs2_demod": {
+					"symbolrate": 150000,
+					"rrc_alpha": 0.25,
+					"pll_bw": 0.0025,
+					"clock_alpha": 0.0025,
+					"modcod": 9,
+					"sof_thresold": 10
+				}
+			},
+			"cadu": {
+				"s2_udp_cadu_extractor": {
+					"bb_size": 53840,
+					"pid": 3000
+				}
+			},
+			"products": {
+				"fy4_lrit_data_decoder": {
+
+				}
+			}
+		}
+	},
+	"fengyun4_b_lrit_cadu": {
+		"name": "FengYun-4B LRIT to CADU",
+		"live": true,
+		"live_cfg": {
+			"pkt_size": 10240,
+			"default": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				]
+			],
+			"server": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				]
+			],
+			"client": [
+				[
+					3,
+					0
+				]
+			]
+		},
+		"frequencies": [
+			[
+				"LRIT",
+				1697000000.0
+			]
+		],
+		"parameters": {
+			"ts_input": {
+				"type": "bool",
+				"value": false,
+				"name": "TS Input",
+				"description": "Input TS instead of BBFrame"
+			}
+		},
+		"work": {
+			"baseband": {},
+			"bbframe": {
+				"dvbs2_demod": {
+					"symbolrate": 150000,
+					"rrc_alpha": 0.25,
+					"pll_bw": 0.0025,
+					"clock_alpha": 0.0025,
+					"modcod": 9,
+					"sof_thresold": 10
+				}
+			},
+			"cadu": {
+				"s2_udp_cadu_extractor": {
+					"bb_size": 53840,
+					"pid": 3000
+				}
+			}
+		}
+	},
+		"fengyun4_b_lrit_bbframe": {
+		"name": "FengYun-4B LRIT to BBFrame",
+		"live": true,
+		"live_cfg": {
+			"pkt_size": 10240,
+			"default": [
+				[
+					1,
+					0
+				]
+				
+			],
+			"server": [
+				[
+					1,
+					0
+				]
+			],
+			"client": [
+				[
+					3,
+					0
+				]
+			]
+		},
+		"frequencies": [
+			[
+				"LRIT",
+				1697000000.0
+			]
+		],
+		"parameters": {
+			"ts_input": {
+				"type": "bool",
+				"value": false,
+				"name": "TS Input",
+				"description": "Input TS instead of BBFrame"
+			}
+		},
+		"work": {
+			"baseband": {},
+			"bbframe": {
+				"dvbs2_demod": {
+					"symbolrate": 150000,
+					"rrc_alpha": 0.25,
+					"pll_bw": 0.0025,
+					"clock_alpha": 0.0025,
+					"modcod": 9,
+					"sof_thresold": 10
+				}
+			}
+		}
+	},
+	"fengyun4_a_hrit23": {
+		"name": "FengYun-4A HRIT-II/III",
+		"live": true,
+		"live_cfg": {
+			"pkt_size": 10240,
+			"default": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				],
+				[
+					3,
+					0
+				]
+			],
+			"server": [
+				[
+					1,
+					0
+				],
+				[
+					2,
+					0
+				]
+			],
+			"client": [
+				[
+					3,
+					0
+				]
+			]
+		},
+		"frequencies": [
+			[
+				"HRIT",
+				1679000000.0
+			]
+		],
+		"parameters": {
+			"ts_input": {
+				"type": "bool",
+				"value": false,
+				"name": "TS Input",
+				"description": "Input TS instead of BBFrame"
+			}
+		},
+		"work": {
+			"baseband": {},
+			"bbframe": {
+				"dvbs2_demod": {
+					"symbolrate": 1000000.0,
+					"rrc_alpha": 0.25,
+					"pll_bw": 0.001,
+					"clock_alpha": 0.0025,
+					"modcod": 9
+				}
+			},
+			"cadu": {
+				"s2_udp_cadu_extractor": {
+					"bb_size": 53840,
+					"pid": 3002
+				}
+			},
+			"products": {
+				"fy4_lrit_data_decoder": {}
+			}
+		}
+	}
+}

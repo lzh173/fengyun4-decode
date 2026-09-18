@@ -27,6 +27,8 @@ namespace fy4
                 save_encrypted_dat = parameters["save_encrypted_dat"].get<bool>();
             if (parameters.contains("save_raw_cadu"))
                 save_raw_cadu = parameters["save_raw_cadu"].get<bool>();
+            if (parameters.contains("productize_containers"))
+                productize_containers = parameters["productize_containers"].get<bool>();
         }
 
         std::vector<ModuleDataType> FY4LRITDataDecoderModule::getInputTypes()
@@ -262,6 +264,11 @@ namespace fy4
                 ImGui::TextColored(style::theme.green, "Saving encrypted DAT: ON");
             else
                 ImGui::TextDisabled("Saving encrypted DAT: OFF");
+            ImGui::SameLine(400 * ui_scale);
+            if (productize_containers)
+                ImGui::TextColored(style::theme.green, "Productizing containers: ON");
+            else
+                ImGui::TextDisabled("Productizing containers: OFF");
 
             std::vector<DecryptedFileInfo> saved_files_snapshot;
             {
@@ -482,6 +489,22 @@ namespace fy4
                     uint8_t *extracted = final_data + sig_offset;
                     size_t extracted_len = final_len - sig_offset;
 
+                    if (!productize_containers && sig->is_image)
+                    {
+                        std::string raw_dir = saved_directory + "/IMAGES";
+                        if (!std::filesystem::exists(raw_dir))
+                            std::filesystem::create_directory(raw_dir);
+
+                        std::string raw_path = raw_dir + "/" + make_output_stem(hdr.filename) + sig->extension;
+                        std::ofstream raw_file(raw_path, std::ios::binary);
+                        raw_file.write((char *)extracted, extracted_len);
+                        raw_file.close();
+                        logger->info("%s saved raw: %s (%zu bytes)", sig->name, raw_path.c_str(), extracted_len);
+                        if (!hdr.filename.empty())
+                            recordReceivedFile(hdr.filename, sig->name);
+                        return;
+                    }
+
                     if (sig->is_image)
                     {
                         const bool has_product_info = !hdr.filename.empty() &&
@@ -636,7 +659,7 @@ namespace fy4
 
         std::vector<std::string> FY4LRITDataDecoderModule::getParameters()
         {
-            return {"save_encrypted_dat", "save_raw_cadu"};
+            return {"save_encrypted_dat", "save_raw_cadu", "productize_containers"};
         }
 
         std::shared_ptr<ProcessingModule> FY4LRITDataDecoderModule::getInstance(std::string input_file, std::string output_file_hint, nlohmann::json parameters)
