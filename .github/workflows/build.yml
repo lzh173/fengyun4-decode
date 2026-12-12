@@ -42,7 +42,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build dpkg-dev libvolk-dev libpng-dev libtiff-dev libfftw3-dev libjemalloc-dev libcurl4-openssl-dev libnng-dev libzstd-dev libopencl-dev ocl-icd-opencl-dev
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build dpkg-dev libvolk-dev libpng-dev libtiff-dev libfftw3-dev libjemalloc-dev libcurl4-openssl-dev libnng-dev libzstd-dev ocl-icd-opencl-dev
       - name: Check out matching SatDump source
         uses: actions/checkout@v4
         with:
