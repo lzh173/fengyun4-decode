@@ -37,8 +37,8 @@ if(WIN32)
     set_target_properties(fengyun4_support PROPERTIES SUFFIX ".dll" PREFIX "")
 
     install(TARGETS fengyun4_support
-        LIBRARY DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
-        RUNTIME DESTINATION "${SATDUMP_ROOT}/bin/satdump/plugins"
+        LIBRARY DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
+        RUNTIME DESTINATION "${SATDUMP_ROOT}/lib/satdump/plugins"
     )
 
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/pipelines/"

@@ -291,7 +291,7 @@ bool parse_dat_header(const uint8_t *data, size_t data_len, DATHeader &out)
             constexpr int name_offset = 3;
             constexpr int filename_length = 125;
             constexpr int trailer_length = 11;
-            int name_max = std::min((int)rec_len - name_offset, filename_length);
+            int name_max = (std::min)((int)rec_len - name_offset, filename_length);
             const char *name_start = (const char *)(data + cursor + name_offset);
             size_t name_len = strnlen(name_start, name_max);
             out.filename = std::string(name_start, name_len);

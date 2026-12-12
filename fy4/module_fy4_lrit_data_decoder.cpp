@@ -329,7 +329,7 @@ namespace fy4
             {
                 for (const ReceivingFileInfo &info : receiving_snapshot)
                 {
-                    const uint64_t received = std::min(info.received_bytes, info.total_bytes);
+                    const uint64_t received = (std::min)(info.received_bytes, info.total_bytes);
                     const float fraction = info.total_bytes == 0 ? 0.0f :
                         static_cast<float>(static_cast<double>(received) / static_cast<double>(info.total_bytes));
                     const std::string overlay = std::to_string(received / 1024) + " / " +
@@ -580,8 +580,8 @@ namespace fy4
                                 all_wip_images.insert({disp_channel, std::make_unique<wip_images>()});
                             auto &wip = all_wip_images[disp_channel];
                             wip->imageStatus = SAVING;
-                            wip->img_width = std::min<int>(img.width(), 1000);
-                            wip->img_height = std::min<int>(img.height(), 1000);
+                            wip->img_width = (std::min)(static_cast<int>(img.width()), 1000);
+                            wip->img_height = (std::min)(static_cast<int>(img.height()), 1000);
                             wip->textureBuffer = new uint32_t[1000 * 1000];
                             image::Image display_img = img;
                             display_img.resize(1000, 1000);

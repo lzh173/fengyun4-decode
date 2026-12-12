@@ -355,5 +355,34 @@
 				"fy4_lrit_data_decoder": {}
 			}
 		}
+	},
+	"fengyun4_dat_decoder": {
+		"name": "FengYun-4 DAT Decoder",
+		"live": false,
+		"parameters": {
+			"productize_containers": {
+				"type": "bool",
+				"value": true,
+				"name": "Productize Image Containers",
+				"description": "Decode supported image containers into SatDump products; disable to save original JPEG/PNG files directly"
+			},
+			"save_encrypted_dat": {
+				"type": "bool",
+				"value": true,
+				"name": "Save Encrypted DAT",
+				"description": "Keep a copy of the source DAT before decryption"
+			},
+			"save_raw_cadu": {
+				"type": "bool",
+				"value": false,
+				"name": "Save Raw CADU",
+				"description": "Save raw CADU frames when the input is a stream"
+			}
+		},
+		"work": {
+			"products": {
+				"fy4_lrit_data_decoder": {}
+			}
+		}
 	}
 }
