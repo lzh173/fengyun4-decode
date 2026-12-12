@@ -1,28 +1,42 @@
-name: Build
+name: Build SatDump plugin
 
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
   pull_request:
     branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SATDUMP_REF: '1.2.2'
+
 jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
+          - name: Windows x64
             os: windows-2022
             generator: Visual Studio 17 2022
-          - name: Linux
-            os: ubuntu-latest
+          - name: Linux x86_64
+            os: ubuntu-24.04
             generator: Ninja
 
     steps:
@@ -33,51 +47,95 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build libvolk-dev
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build libvolk-dev
 
-      - name: Check out SatDump
+      - name: Check out matching SatDump source
         uses: actions/checkout@v4
         with:
           repository: SatDump/SatDump
+          ref: ${{ env.SATDUMP_REF }}
           path: satdump
           submodules: recursive
+          fetch-depth: 1
 
-      - name: Configure SatDump
-        run: >
-          cmake -S satdump -B satdump-build
-          -G "${{ matrix.generator }}"
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/satdump-install
-          -DBUILD_GUI=OFF
-          -DBUILD_TOOLS=OFF
-          -DBUILD_TESTING=OFF
+      - name: Configure SatDump SDK
+        shell: bash
+        run: |
+          cmake -S satdump -B satdump-build \
+            -G "${{ matrix.generator }}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/satdump-install" \
+            -DBUILD_GUI=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_TESTING=OFF
 
       - name: Build and install SatDump SDK
+        shell: bash
         run: |
-          cmake --build satdump-build --config Release --parallel
+          cmake --build satdump-build --config Release --parallel 2
           cmake --install satdump-build --config Release
 
       - name: Configure plugin
-        run: >
-          cmake -S . -B build
-          -G "${{ matrix.generator }}"
-          -DCMAKE_BUILD_TYPE=Release
-          -DSATDUMP_ROOT=${{ github.workspace }}/satdump-install
-          -DCMAKE_PREFIX_PATH=${{ github.workspace }}/satdump-install
+        shell: bash
+        run: |
+          cmake -S . -B build \
+            -G "${{ matrix.generator }}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DSATDUMP_ROOT="$GITHUB_WORKSPACE/satdump-install" \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/satdump-install"
 
       - name: Build plugin
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: cmake --build build --config Release --parallel 2
 
-      - name: Test plugin
+      - name: Run tests
+        shell: bash
         env:
           LD_LIBRARY_PATH: ${{ github.workspace }}/satdump-install/lib
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      - name: Inspect and package Windows plugin
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dll = 'build/Release/fengyun4_support.dll'
+          if (!(Test-Path $dll)) { throw "Missing $dll" }
+          $dumpbin = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio" -Filter dumpbin.exe -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin\.exe$' } |
+            Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin.exe was not found' }
+          & $dumpbin.FullName /headers $dll | Select-String 'machine \(x64\)' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'The plugin is not an x64 PE image' }
+          $exports = & $dumpbin.FullName /exports $dll
+          if (!($exports -match '\ loader$')) { throw 'The loader export is missing' }
+          New-Item -ItemType Directory -Force build/package/plugins,build/package/pipelines | Out-Null
+          Copy-Item $dll build/package/plugins/
+          Copy-Item pipelines/*.json build/package/pipelines/
+          Copy-Item README.md,LICENSE build/package/
+          $hash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  plugins/fengyun4_support.dll" | Set-Content -Encoding utf8 build/package/SHA256SUMS
+
+      - name: Inspect and package Linux plugin
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          so='build/libfengyun4_support.so'
+          test -f "$so"
+          readelf -h "$so" | grep -Eq 'Class:[[:space:]]+ELF64'
+          readelf -h "$so" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'
+          nm -D --defined-only "$so" | grep -Eq '[[:space:]]T[[:space:]]loader$'
+          mkdir -p build/package/plugins build/package/pipelines
+          cp "$so" build/package/plugins/
+          cp pipelines/*.json build/package/pipelines/
+          cp README.md LICENSE build/package/
+          (cd build/package && sha256sum plugins/libfengyun4_support.so > SHA256SUMS)
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
         with:
           name: fengyun4-decode-${{ runner.os }}
-          path: |
-            build/Release/fengyun4_support.dll
-            build/libfengyun4_support.so
+          path: build/package/
+          retention-days: 7
           if-no-files-found: error
