@@ -65,6 +65,10 @@ if(NOT TARGET satdump_core)
         IMPORTED_LOCATION "${SATDUMP_CORE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${SATDUMP_INCLUDE_DIR};${SATDUMP_INCLUDE_DIR}/..;${SATDUMP_EXTRA_INCLUDE_DIRS}"
     )
+    if(UNIX AND NOT ANDROID)
+        find_package(OpenCL REQUIRED)
+        set_property(TARGET satdump_core PROPERTY INTERFACE_LINK_LIBRARIES OpenCL::OpenCL)
+    endif()
 endif()
 
 add_library(fengyun4_support SHARED ${SRC})
