@@ -34,6 +34,7 @@ def main() -> None:
     ap.add_argument("--sha256", help="Expected archive SHA-256")
     args = ap.parse_args()
     root = pathlib.Path(args.output).resolve(); root.mkdir(parents=True, exist_ok=True)
+    (root / 'include').mkdir(exist_ok=True)
     asset = ASSETS[args.platform]; archive = root / asset
     expected = args.sha256 or None
     sidecar = archive.with_suffix(archive.suffix + ".sha256")
@@ -47,14 +48,18 @@ def main() -> None:
         for stem in ("satdump_core", "satdump_interface"):
             matches = list(unpacked.rglob(f"lib{stem}.so*"))
             if not matches: raise RuntimeError(f"Missing Linux library: {stem}")
-            shutil.copy2(sorted(matches, key=lambda p: len(p.name))[0], lib / f"{stem}.so")
+            source = sorted(matches, key=lambda p: len(p.name))[0]
+            shutil.copy2(source, lib / f"{stem}.so")
+            for match in matches:
+                shutil.copy2(match, lib / match.name)
     elif args.platform == "android":
         with zipfile.ZipFile(archive) as z:
             out = root / "arm64-v8a"; out.mkdir(exist_ok=True)
+            names = set(z.namelist())
             for name in ("libsatdump_core.so", "libsatdump_interface.so"):
-                member = f"lib/arm64-v8a/{name}"
-                if member not in z.namelist(): raise RuntimeError(f"Missing APK member: {member}")
-                (out / name).write_bytes(z.read(member))
+                members = [m for m in names if pathlib.PurePosixPath(m).parts[-2:] == ("arm64-v8a", name)]
+                if len(members) != 1: raise RuntimeError(f"Expected one APK member for {name}, found {len(members)}")
+                (out / name).write_bytes(z.read(members[0]))
     else:
         with zipfile.ZipFile(archive) as z:
             for item in z.infolist():

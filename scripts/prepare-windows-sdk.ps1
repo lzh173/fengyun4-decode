@@ -11,7 +11,21 @@ if (-not $Python) { $c = Get-Command py.exe -ErrorAction SilentlyContinue; if (-
 $pyArgs = @(); if ([IO.Path]::GetFileNameWithoutExtension($Python) -eq 'py') { $pyArgs = @('-3') }
 if (-not $Dumpbin) { $c = Get-Command dumpbin.exe -ErrorAction SilentlyContinue; if ($c) {$Dumpbin=$c.Source} }
 if (-not $LibExe) { $c = Get-Command lib.exe -ErrorAction SilentlyContinue; if ($c) {$LibExe=$c.Source} }
-if (-not $Dumpbin -or -not $LibExe) { throw 'MSVC dumpbin.exe and lib.exe are required (use Developer PowerShell or pass paths).' }
+if (-not $Dumpbin -or -not $LibExe) {
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+  if (Test-Path -LiteralPath $vswhere) {
+    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($LASTEXITCODE -eq 0 -and $vs) {
+      $tools = Get-ChildItem (Join-Path $vs 'VC/Tools/MSVC') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+      if ($tools) {
+        $toolDir = Join-Path $tools.FullName 'bin/Hostx64/x64'
+        if (-not $Dumpbin) { $Dumpbin = Join-Path $toolDir 'dumpbin.exe' }
+        if (-not $LibExe) { $LibExe = Join-Path $toolDir 'lib.exe' }
+      }
+    }
+  }
+}
+if (-not (Test-Path -LiteralPath $Dumpbin -PathType Leaf) -or -not (Test-Path -LiteralPath $LibExe -PathType Leaf)) { throw 'MSVC dumpbin.exe and lib.exe are required (use Developer PowerShell or pass paths).' }
 if (-not $SkipDownload) { & $Python @pyArgs (Join-Path $PSScriptRoot 'prepare-ci-sdk.py') windows --output $SdkRoot; if ($LASTEXITCODE) { throw 'SDK download failed.' } }
 $script = @'
 import pathlib, struct, subprocess, sys, hashlib, json, re

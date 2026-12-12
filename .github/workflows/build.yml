@@ -3,14 +3,10 @@ name: Build SatDump plugin
 on:
   push:
     branches: [master]
-    paths-ignore:
-      - '**.md'
-      - 'LICENSE'
+    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
     branches: [master]
-    paths-ignore:
-      - '**.md'
-      - 'LICENSE'
+    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -22,9 +18,10 @@ concurrency:
 
 env:
   SATDUMP_REF: '1.2.2'
+  ANDROID_NDK_VERSION: '27.0.12077973'
 
 jobs:
-  build:
+  desktop:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -38,104 +35,172 @@ jobs:
           - name: Linux x86_64
             os: ubuntu-24.04
             generator: Ninja
-
     steps:
       - name: Check out plugin
         uses: actions/checkout@v4
-
-      - name: Install Linux build tools
+      - name: Install Linux SatDump dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build libvolk-dev
-
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build dpkg-dev libvolk-dev libpng-dev libtiff-dev libfftw3-dev libjemalloc-dev libcurl4-openssl-dev libnng-dev libzstd-dev
       - name: Check out matching SatDump source
         uses: actions/checkout@v4
         with:
           repository: SatDump/SatDump
           ref: ${{ env.SATDUMP_REF }}
-          path: satdump
+          path: satdump-source
           submodules: recursive
           fetch-depth: 1
-
-      - name: Configure SatDump SDK
+      - name: Check out matching VOLK headers
+        if: runner.os == 'Windows'
+        uses: actions/checkout@v4
+        with:
+          repository: gnuradio/volk
+          ref: v3.1.2
+          path: volk-source
+          submodules: false
+      - name: Install Windows SDK tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check mako==1.3.10
+      - name: Prepare Linux SDK
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 scripts/prepare-ci-sdk.py linux --output "$GITHUB_WORKSPACE/ci-sdk"
+      - name: Prepare Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python scripts/prepare-ci-sdk.py windows --output "$env:GITHUB_WORKSPACE/ci-sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'Portable SDK preparation failed' }
+          python scripts/prepare-volk-headers.py volk-source ci-sdk/include
+          if ($LASTEXITCODE -ne 0) { throw 'VOLK header generation failed' }
+          .\scripts\prepare-windows-sdk.ps1 -SdkRoot "$env:GITHUB_WORKSPACE/ci-sdk" -SkipDownload
+      - name: Configure plugin (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          cmake -S satdump -B satdump-build \
-            -G "${{ matrix.generator }}" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/satdump-install" \
-            -DBUILD_GUI=OFF \
-            -DBUILD_TOOLS=OFF \
-            -DBUILD_TESTING=OFF
-
-      - name: Build and install SatDump SDK
-        shell: bash
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DSATDUMP_INCLUDE_DIR="$GITHUB_WORKSPACE/satdump-source/src-core" \
+            -DSATDUMP_EXTRA_INCLUDE_DIRS="$GITHUB_WORKSPACE/ci-sdk/include" \
+            -DSATDUMP_CORE_LIBRARY="$GITHUB_WORKSPACE/ci-sdk/lib/satdump_core.so"
+      - name: Configure plugin (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          cmake --build satdump-build --config Release --parallel 2
-          cmake --install satdump-build --config Release
-
-      - name: Configure plugin
-        shell: bash
-        run: |
-          cmake -S . -B build \
-            -G "${{ matrix.generator }}" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=ON \
-            -DSATDUMP_ROOT="$GITHUB_WORKSPACE/satdump-install" \
-            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/satdump-install"
-
-      - name: Build plugin
+          cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=ON `
+            -DSATDUMP_ROOT="$env:GITHUB_WORKSPACE/ci-sdk" `
+            -DSATDUMP_INCLUDE_DIR="$env:GITHUB_WORKSPACE/satdump-source/src-core" `
+            -DSATDUMP_EXTRA_INCLUDE_DIRS="$env:GITHUB_WORKSPACE/ci-sdk/include" `
+            -DSATDUMP_CORE_LIBRARY="$env:GITHUB_WORKSPACE/ci-sdk/lib/satdump_core.lib"
+          if ($LASTEXITCODE -ne 0) { throw 'Configure failed' }
+      - name: Build plugin (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: cmake --build build --config Release --parallel 2
-
-      - name: Run tests
+      - name: Build plugin (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake --build build --config Release --parallel 2
+      - name: Run tests (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/satdump-install/lib
+          LD_LIBRARY_PATH: ${{ github.workspace }}/ci-sdk/lib
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
-
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE/ci-sdk/bin;$env:PATH"
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Inspect and package Windows plugin
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dll = 'build/Release/fengyun4_support.dll'
-          if (!(Test-Path $dll)) { throw "Missing $dll" }
-          $dumpbin = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio" -Filter dumpbin.exe -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin\.exe$' } |
-            Select-Object -First 1
+          $dll = 'build/Release/fengyun4_support.dll'; if (!(Test-Path $dll)) { throw "Missing $dll" }
+          $dumpbin = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio" -Filter dumpbin.exe -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin\.exe$' } | Select-Object -First 1
           if (!$dumpbin) { throw 'dumpbin.exe was not found' }
-          & $dumpbin.FullName /headers $dll | Select-String 'machine \(x64\)' | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw 'The plugin is not an x64 PE image' }
           $exports = & $dumpbin.FullName /exports $dll
           if (!($exports -match '\ loader$')) { throw 'The loader export is missing' }
           New-Item -ItemType Directory -Force build/package/plugins,build/package/pipelines | Out-Null
-          Copy-Item $dll build/package/plugins/
-          Copy-Item pipelines/*.json build/package/pipelines/
-          Copy-Item README.md,LICENSE build/package/
-          $hash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  plugins/fengyun4_support.dll" | Set-Content -Encoding utf8 build/package/SHA256SUMS
-
+          Copy-Item $dll build/package/plugins/; Copy-Item pipelines/*.json build/package/pipelines/; Copy-Item README.md,LICENSE build/package/
+          "$( (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant() )  plugins/fengyun4_support.dll" | Set-Content -Encoding utf8 build/package/SHA256SUMS
       - name: Inspect and package Linux plugin
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          so='build/libfengyun4_support.so'
-          test -f "$so"
-          readelf -h "$so" | grep -Eq 'Class:[[:space:]]+ELF64'
-          readelf -h "$so" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'
-          nm -D --defined-only "$so" | grep -Eq '[[:space:]]T[[:space:]]loader$'
-          mkdir -p build/package/plugins build/package/pipelines
-          cp "$so" build/package/plugins/
-          cp pipelines/*.json build/package/pipelines/
-          cp README.md LICENSE build/package/
-          (cd build/package && sha256sum plugins/libfengyun4_support.so > SHA256SUMS)
-
-      - name: Upload plugin artifact
-        uses: actions/upload-artifact@v4
+          so=build/libfengyun4_support.so; test -f "$so"
+          readelf -h "$so" | grep -Eq 'Class:[[:space:]]+ELF64'; readelf -h "$so" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'; nm -D --defined-only "$so" | grep -Eq '[[:space:]]T[[:space:]]loader$'
+          mkdir -p build/package/plugins build/package/pipelines; cp "$so" build/package/plugins/; cp pipelines/*.json build/package/pipelines/; cp README.md LICENSE build/package/; (cd build/package && sha256sum plugins/libfengyun4_support.so > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
         with:
           name: fengyun4-decode-${{ runner.os }}
+          path: build/package/
+          retention-days: 7
+          if-no-files-found: error
+
+  android:
+    name: Android arm64-v8a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: SatDump/SatDump
+          ref: ${{ env.SATDUMP_REF }}
+          path: satdump-source
+          submodules: recursive
+          fetch-depth: 1
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build
+          sdkmanager "ndk;${ANDROID_NDK_VERSION}"
+      - name: Check out matching VOLK headers
+        uses: actions/checkout@v4
+        with:
+          repository: gnuradio/volk
+          ref: v3.1.2
+          path: volk-source
+          submodules: false
+      - name: Install VOLK header generator
+        run: |
+          python3 -m venv .ci-venv
+          .ci-venv/bin/python -m pip install mako==1.3.10
+          echo "$GITHUB_WORKSPACE/.ci-venv/bin" >> "$GITHUB_PATH"
+      - name: Generate Android VOLK headers
+        run: python3 scripts/prepare-volk-headers.py volk-source ci-sdk/include
+      - name: Prepare Android SDK
+        run: python3 scripts/prepare-ci-sdk.py android --output "$GITHUB_WORKSPACE/ci-sdk"
+      - name: Configure Android plugin
+        run: |
+          cmake -S . -B build/android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+            -DSATDUMP_INCLUDE_DIR="$GITHUB_WORKSPACE/satdump-source/src-core" \
+            -DSATDUMP_EXTRA_INCLUDE_DIRS="$GITHUB_WORKSPACE/ci-sdk/include" \
+            -DSATDUMP_CORE_LIBRARY="$GITHUB_WORKSPACE/ci-sdk/arm64-v8a/libsatdump_core.so" \
+            -DSATDUMP_INTERFACE_LIBRARY="$GITHUB_WORKSPACE/ci-sdk/arm64-v8a/libsatdump_interface.so"
+          cmake --build build/android --parallel 2
+      - name: Inspect and package Android plugin
+        run: |
+          llvm="$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          so=build/android/libfengyun4_support.so; test -f "$so"
+          "$llvm/llvm-readelf" -h "$so" | grep -Eq 'Class:[[:space:]]+ELF64'; "$llvm/llvm-readelf" -h "$so" | grep -Eq 'Machine:[[:space:]]+AArch64'
+          "$llvm/llvm-nm" -D --defined-only "$so" | grep -Eq '[[:space:]]T[[:space:]]loader$'
+          "$llvm/llvm-readelf" -lW "$so" | awk '/LOAD/ { seen=1; if ($NF !~ /^0x0*4000$/) { print "Invalid PT_LOAD alignment:", $0; bad=1 } } END { if (bad || !seen) exit 1 }'
+          mkdir -p build/package/lib/arm64-v8a build/package/pipelines; cp "$so" build/package/lib/arm64-v8a/; cp pipelines/*.json build/package/pipelines/; cp README.md LICENSE build/package/
+          (cd build/package && sha256sum lib/arm64-v8a/libfengyun4_support.so > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fengyun4-decode-Android-arm64-v8a
           path: build/package/
           retention-days: 7
           if-no-files-found: error
